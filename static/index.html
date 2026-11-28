@@ -98,8 +98,9 @@
             <span>Sepet</span>
             <span id="hdrBasketCount" class="px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[11px] font-semibold leading-none num">0</span>
           </button>
-          <button onclick="switchMainView('custom_basket')" id="dtab-custom_basket" class="px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition text-slate-600 hover:text-slate-900 hover:bg-slate-50">
-            Kendi Sepetim
+          <button onclick="switchMainView('sepetim')" id="dtab-sepetim" class="px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition text-slate-600 hover:text-slate-900 hover:bg-slate-50 inline-flex items-center gap-1.5">
+            <span>Sepetim</span>
+            <span id="hdrSepetimCount" class="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-semibold leading-none num">0</span>
           </button>
           <button onclick="switchMainView('koli')" id="dtab-koli" class="px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition text-slate-600 hover:text-slate-900 hover:bg-slate-50">
             Koli
@@ -234,11 +235,14 @@
       </svg>
       <span>Sepet</span>
     </button>
-    <button onclick="switchMainView('custom_basket')" id="mtab-custom_basket" class="flex flex-col items-center justify-center gap-1 py-1.5 rounded-lg text-[10px] font-medium text-slate-500">
-      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
-      </svg>
-      <span>Listem</span>
+    <button onclick="switchMainView('sepetim')" id="mtab-sepetim" class="flex flex-col items-center justify-center gap-1 py-1.5 rounded-lg text-[10px] font-medium text-slate-500">
+      <span class="relative">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 7h12l-1 12H7L6 7Zm3 0V6a3 3 0 0 1 6 0v1" />
+        </svg>
+        <span id="mobSepetimCount" class="hidden absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-emerald-600 text-white text-[9px] font-bold leading-4 text-center num">0</span>
+      </span>
+      <span>Sepetim</span>
     </button>
     <button onclick="switchMainView('topluluk')" id="mtab-topluluk" class="flex flex-col items-center justify-center gap-1 py-1.5 rounded-lg text-[10px] font-medium text-slate-500">
       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -1283,6 +1287,7 @@
     }
 
     function updateBasketHeaderBadge() {
+      sepetimRozet();
       const el = document.getElementById("hdrBasketCount");
       if (!el) return;
       const totalQty = (appState.basket || []).reduce((acc, it) => acc + (parseInt(it.qty, 10) || 0), 0);
@@ -1578,6 +1583,12 @@
           persistBasket();
         }
         await refreshBasketOptimization();
+        return;
+      } else if (viewName === "sepetim") {
+        if (window.history && window.history.replaceState) window.history.replaceState(null, "", "/sepetim");
+        document.title = "Sepetim | dipci.tr";
+        renderCurrentView();
+        await sepetimYukle();
         return;
       } else if (viewName === "custom_basket") {
         if (window.history && window.history.replaceState) {
@@ -2259,6 +2270,7 @@
 
                   <div class="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100">
                     <div class="text-base font-bold num ${isBest ? 'text-emerald-700' : 'text-slate-900'}">${escapeHtml(primaryMetric)}</div>
+                    ${o.trusted ? sepetimDugme(prod, o) : ""}
                     ${o.trusted
                       ? `<a href="${escapeHtml(o.tracked_url)}" target="_blank" rel="noopener" class="px-3.5 py-1.5 rounded-lg ${isBest ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-slate-900 hover:bg-slate-800'} text-white text-xs font-medium transition">
                            ${["bim", "tarimkredi", "hakmar"].includes(o.platform) ? "Şube Bilgisi ↗" : "Mağazaya Git ↗"}
@@ -5036,11 +5048,201 @@
       `;
     }
 
+
+    // ----------------- SEPETİM (Kemal, 29 Kas 2026) -----------------
+    // Ürünü istediği satıcıdan ekler; sepette seçilen satıcılarla toplam, en ucuz ve en pahalı satıcılarla toplam görünür.
+    // Ertesi gün açınca fiyat değişimi ve aynı ürün için daha ucuz yeni teklif uyarısı verilir (karşılaştırma son bakışa göre).
+    function sepetimOku() {
+      try { return JSON.parse(localStorage.getItem("dipci_sepetim_v1") || "[]"); } catch (_) { return []; }
+    }
+    function sepetimYaz(liste) {
+      try { localStorage.setItem("dipci_sepetim_v1", JSON.stringify(liste)); } catch (_) {}
+      sepetimRozet();
+    }
+    function sepetimRozet() {
+      const n = sepetimOku().length;
+      const d = document.getElementById("hdrSepetimCount");
+      if (d) d.textContent = String(n);
+      const m = document.getElementById("mobSepetimCount");
+      if (m) { m.textContent = String(n); m.classList.toggle("hidden", n === 0); }
+    }
+    function sepetimTl(v) {
+      return Number(v || 0).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " TL";
+    }
+    function sepetimDugme(prod, o) {
+      const var_ = sepetimOku().find(x => x.product_key === prod.product_key);
+      const bu = var_ && var_.platform === o.platform;
+      const key = escapeHtml(prod.product_key).replace(/'/g, "&#39;");
+      const plat = escapeHtml(o.platform).replace(/'/g, "&#39;");
+      return bu
+        ? `<button type="button" onclick="sepetimCikar('${key}')" class="px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-semibold" aria-label="Sepetimden çıkar">✓ Sepetimde</button>`
+        : `<button type="button" onclick="sepetimEkle('${key}', '${plat}')" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:border-emerald-500 hover:text-emerald-700 text-slate-700 text-xs font-semibold" aria-label="${escapeHtml(o.seller_name)} satıcısından sepetime ekle">+ Sepetime ekle</button>`;
+    }
+    function sepetimEkle(productKey, platform) {
+      const d = appState.productDetail;
+      const o = d && (d.offers || []).find(x => x.platform === platform);
+      const liste = sepetimOku().filter(x => x.product_key !== productKey);  // aynı ürün tek satır: satıcı değişir
+      const snap = {};
+      (d && d.offers || []).filter(x => x.trusted).forEach(x => { if (!(x.platform in snap) || x.pack_price < snap[x.platform]) snap[x.platform] = x.pack_price; });
+      liste.push({
+        product_key: productKey, platform,
+        seller_name: o ? o.seller_name : platform,
+        name: d ? ((d.product.brand || "") + " " + (d.product.family_name || "")).trim() : productKey,
+        image: d ? (d.product.image_url || "") : "",
+        price_added: o ? o.pack_price : 0, added_at: Date.now(), snap, snap_at: Date.now()
+      });
+      sepetimYaz(liste);
+      showToast((o ? o.seller_name : "Satıcı") + " fiyatıyla sepetinize eklendi.", "success");
+      renderCurrentView();
+    }
+    function sepetimCikar(productKey) {
+      sepetimYaz(sepetimOku().filter(x => x.product_key !== productKey));
+      if (appState.sepetimVeri) appState.sepetimVeri.items = (appState.sepetimVeri.items || []).filter(x => x.product_key !== productKey);
+      renderCurrentView();
+    }
+    function sepetimBosalt() {
+      if (!confirm("Sepetinizdeki bütün ürünler silinsin mi?")) return;
+      sepetimYaz([]);
+      appState.sepetimVeri = { items: [] };
+      renderCurrentView();
+    }
+    function sepetimSaticiSec(productKey, platform) {
+      const veri = (appState.sepetimVeri && appState.sepetimVeri.items || []).find(x => x.product_key === productKey);
+      const t = veri && (veri.teklifler || []).find(x => x.platform === platform);
+      const liste = sepetimOku().map(x => x.product_key === productKey
+        ? Object.assign({}, x, { platform, seller_name: t ? t.seller_name : platform, price_added: t ? t.price : x.price_added, added_at: Date.now() })
+        : x);
+      sepetimYaz(liste);
+      if (veri) veri.platform = platform, veri.secilen = t || null;
+      renderCurrentView();
+    }
+    function sepetimGordum() {
+      const veri = appState.sepetimVeri && appState.sepetimVeri.items || [];
+      const liste = sepetimOku().map(x => {
+        const v = veri.find(y => y.product_key === x.product_key);
+        if (!v || !v.teklifler) return x;
+        const snap = {};
+        v.teklifler.forEach(t => { snap[t.platform] = t.price; });
+        return Object.assign({}, x, { snap, snap_at: Date.now() });
+      });
+      sepetimYaz(liste);
+      renderCurrentView();
+    }
+    async function sepetimYukle() {
+      const liste = sepetimOku();
+      if (!liste.length) { appState.sepetimVeri = { items: [] }; renderCurrentView(); return; }
+      appState.sepetimYukleniyor = true;
+      try {
+        const { data } = await apiFetch("/api/sepetim", {
+          method: "POST",
+          body: JSON.stringify({ items: liste.map(x => ({ product_key: x.product_key, platform: x.platform })) })
+        });
+        appState.sepetimVeri = data && data.ok ? data : { items: [] };
+      } catch (_) {
+        appState.sepetimVeri = appState.sepetimVeri || { items: [] };
+      } finally {
+        appState.sepetimYukleniyor = false;
+        renderCurrentView();
+      }
+    }
+    function sepetimDegisimler(kayit, v) {
+      // Son bakıştan (snap) bu yana: seçilen satıcının fiyatı ve daha ucuz yeni teklif
+      const notlar = [];
+      const snap = kayit.snap || {};
+      if (v.secilen && snap[kayit.platform] != null) {
+        const fark = v.secilen.price - snap[kayit.platform];
+        if (Math.abs(fark) >= 0.5) notlar.push({ tur: fark < 0 ? "iyi" : "kotu", metin: `${escapeHtml(v.secilen.seller_name)} fiyatı ${fark < 0 ? "düştü" : "arttı"}: ${sepetimTl(snap[kayit.platform])} → ${sepetimTl(v.secilen.price)}` });
+      }
+      if (!v.secilen) notlar.push({ tur: "kotu", metin: `${escapeHtml(kayit.seller_name)} bu ürünü şu an satmıyor.` });
+      const benim = v.secilen ? v.secilen.price : Infinity;
+      const yeni = (v.teklifler || []).filter(t => t.platform !== kayit.platform && t.price < benim - 0.5
+        && (snap[t.platform] == null || t.price < snap[t.platform] - 0.5));
+      if (yeni.length) {
+        const t = yeni.sort((a, b) => a.price - b.price)[0];
+        notlar.push({ tur: "firsat", platform: t.platform, metin: `Daha ucuz alternatif geldi: ${escapeHtml(t.seller_name)} ${sepetimTl(t.price)}${v.secilen ? " (" + sepetimTl(benim - t.price) + " daha ucuz)" : ""}` });
+      }
+      return notlar;
+    }
+    function renderSepetimView() {
+      const kayitlar = sepetimOku();
+      if (!kayitlar.length) {
+        return `
+          <section class="max-w-3xl mx-auto bg-white rounded-2xl border border-slate-200 p-8 text-center">
+            <h1 class="text-xl font-bold text-slate-900">Sepetiniz boş</h1>
+            <p class="text-sm text-slate-600 mt-2">Bir ürünün sayfasında mağaza fiyatlarının yanındaki <strong>+ Sepetime ekle</strong> düğmesiyle ürünü istediğiniz satıcıdan ekleyin. Toplamı, en ucuz ve en pahalı toplamı burada görürsünüz.</p>
+            <button type="button" onclick="switchMainView('vitrin')" class="mt-5 px-5 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold">Ürünlere göz at</button>
+          </section>`;
+      }
+      const veri = (appState.sepetimVeri && appState.sepetimVeri.items) || [];
+      const yukleniyor = appState.sepetimYukleniyor && !veri.length;
+      let toplam = 0, enUcuz = 0, enPahali = 0, eksik = 0, degisimVar = false;
+      const satirlar = kayitlar.map(k => {
+        const v = veri.find(x => x.product_key === k.product_key) || {};
+        const fiyat = v.secilen ? v.secilen.price : (yukleniyor ? k.price_added : null);
+        if (fiyat != null) toplam += fiyat; else eksik++;
+        if (v.en_ucuz) enUcuz += v.en_ucuz.price; else enUcuz += (fiyat || 0);
+        if (v.en_pahali) enPahali += v.en_pahali.price; else enPahali += (fiyat || 0);
+        const notlar = v.teklifler ? sepetimDegisimler(k, v) : [];
+        if (notlar.length) degisimVar = true;
+        const key = escapeHtml(k.product_key).replace(/'/g, "&#39;");
+        const eklendiFark = v.secilen && k.price_added ? v.secilen.price - k.price_added : 0;
+        const secenekler = (v.teklifler || []).map(t =>
+          `<option value="${escapeHtml(t.platform)}" ${t.platform === k.platform ? "selected" : ""}>${escapeHtml(t.seller_name)} · ${sepetimTl(t.price)}</option>`).join("");
+        return `
+          <li class="p-4 flex gap-3">
+            <a href="/urun/${escapeHtml(v.slug || "")}" class="shrink-0" aria-label="${escapeHtml(k.name)} ürün sayfası">
+              ${(v.image || k.image) ? `<img src="${escapeHtml(v.image || k.image)}" alt="" loading="lazy" class="w-16 h-16 rounded-xl object-contain bg-white border border-slate-200">`
+                : `<div class="w-16 h-16 rounded-xl bg-slate-100 border border-slate-200"></div>`}
+            </a>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-start justify-between gap-2">
+                <a href="/urun/${escapeHtml(v.slug || "")}" class="text-sm font-semibold text-slate-900 hover:text-emerald-700 line-clamp-2">${escapeHtml(v.name || k.name)}</a>
+                <button type="button" onclick="sepetimCikar('${key}')" class="shrink-0 w-9 h-9 -mt-1 -mr-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 text-lg leading-none" aria-label="${escapeHtml(k.name)} ürününü sepetten çıkar">×</button>
+              </div>
+              <div class="mt-1.5 flex flex-wrap items-center gap-2">
+                ${secenekler ? `<label class="sr-only" for="sat-${key}">Satıcı</label>
+                  <select id="sat-${key}" onchange="sepetimSaticiSec('${key}', this.value)" class="max-w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 bg-white text-slate-800">${secenekler}</select>`
+                  : `<span class="text-xs text-slate-600">${escapeHtml(k.seller_name)}</span>`}
+                ${v.secilen && v.secilen.url ? `<a href="${escapeHtml(v.secilen.url)}" target="_blank" rel="noopener" class="text-xs font-semibold text-emerald-700 hover:underline">Mağazaya git ↗</a>` : ""}
+              </div>
+              ${notlar.map(n => `<div class="mt-1.5 text-xs rounded-lg px-2.5 py-1.5 ${n.tur === "iyi" ? "bg-emerald-50 text-emerald-800" : n.tur === "firsat" ? "bg-amber-50 text-amber-900" : "bg-rose-50 text-rose-800"}">${n.metin}${n.platform ? ` <button type="button" onclick="sepetimSaticiSec('${key}', '${escapeHtml(n.platform)}')" class="ml-1 font-semibold underline">Bu satıcıya geç</button>` : ""}</div>`).join("")}
+            </div>
+            <div class="shrink-0 text-right">
+              <div class="text-base font-bold text-slate-900 num">${fiyat != null ? sepetimTl(fiyat) : "—"}</div>
+              ${Math.abs(eklendiFark) >= 0.5 ? `<div class="text-[11px] num ${eklendiFark < 0 ? "text-emerald-700" : "text-rose-600"}">eklediğinizden beri ${eklendiFark < 0 ? "−" : "+"}${sepetimTl(Math.abs(eklendiFark))}</div>` : ""}
+            </div>
+          </li>`;
+      }).join("");
+      return `
+        <section class="max-w-3xl mx-auto space-y-4">
+          <div class="flex items-end justify-between gap-3">
+            <div>
+              <h1 class="text-xl font-bold text-slate-900">Sepetim</h1>
+              <p class="text-sm text-slate-600">${kayitlar.length} ürün${yukleniyor || appState.sepetimYukleniyor ? " · güncel fiyatlar alınıyor…" : " · fiyatlar güncel"}</p>
+            </div>
+            <button type="button" onclick="sepetimBosalt()" class="px-3 min-h-[40px] rounded-lg border border-slate-300 text-slate-600 hover:text-rose-700 hover:border-rose-300 text-sm font-medium">Sepetimi boşalt</button>
+          </div>
+          ${degisimVar ? `<div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 flex items-center justify-between gap-3">
+              <span>Son bakışınızdan bu yana bazı fiyatlar değişti; aşağıda işaretli.</span>
+              <button type="button" onclick="sepetimGordum()" class="shrink-0 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold">Gördüm</button>
+            </div>` : ""}
+          <ul class="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">${satirlar}</ul>
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
+            <div class="flex items-center justify-between"><span class="text-sm font-semibold text-slate-900">Seçtiğiniz satıcılarla toplam</span><span class="text-lg font-bold text-slate-900 num">${sepetimTl(toplam)}</span></div>
+            ${eksik ? `<div class="text-xs text-rose-700">${eksik} ürün seçtiğiniz satıcıda şu an yok; toplama katılmadı.</div>` : ""}
+            <div class="flex items-center justify-between border-t border-slate-100 pt-2.5"><span class="text-sm text-emerald-800">Hepsini en ucuz satıcıdan alsaydınız</span><span class="text-base font-bold text-emerald-700 num">${sepetimTl(enUcuz)}</span></div>
+            <div class="flex items-center justify-between"><span class="text-sm text-rose-800">Hepsini en pahalı satıcıdan alsaydınız</span><span class="text-base font-bold text-rose-700 num">${sepetimTl(enPahali)}</span></div>
+            ${toplam - enUcuz >= 0.5 ? `<div class="text-xs text-slate-600 pt-1">En ucuz satıcıları seçerseniz <strong class="text-emerald-700">${sepetimTl(toplam - enUcuz)}</strong> daha az ödersiniz.</div>` : ""}
+            <p class="text-[11px] text-slate-500 pt-1">Fiyatlar mağazalardan alınır ve gün içinde değişebilir; kargo dahil değildir.</p>
+          </div>
+        </section>`;
+    }
+
     // ----------------- Ana Çizim Döngüsü -----------------
 
     function renderCurrentView() {
       updateBasketHeaderBadge();
-      ["vitrin", "deals", "basket", "custom_basket", "scanner", "topluluk", "koli"].forEach(v => {
+      ["vitrin", "deals", "basket", "custom_basket", "sepetim", "scanner", "topluluk", "koli"].forEach(v => {
         const dt = document.getElementById("dtab-" + v);
         const isActive = appState.view === v || (v === "vitrin" && appState.view === "xray");
         if (dt) {
@@ -5065,6 +5267,7 @@
       if (appState.view === "vitrin") container.innerHTML = renderVitrinView();
       else if (appState.view === "basket") container.innerHTML = renderBasketView();
       else if (appState.view === "custom_basket") container.innerHTML = renderCustomBasketView();
+      else if (appState.view === "sepetim") container.innerHTML = renderSepetimView();
       else if (appState.view === "xray") container.innerHTML = renderXrayView();
       else if (appState.view === "scanner") container.innerHTML = renderScannerView();
       else if (appState.view === "deals") container.innerHTML = renderDealsView();
@@ -5102,6 +5305,8 @@
         const path = window.location.pathname || "/";
         if (path === "/sepet" || path === "/sepet/") {
           appState.view = "basket";
+        } else if (path === "/sepetim" || path === "/sepetim/") {
+          appState.view = "sepetim";
         } else if (path === "/kendi-sepetim" || path === "/kendi-sepetim/") {
           appState.view = "custom_basket";
         } else if (path === "/lens" || path === "/lens/") {
@@ -5167,6 +5372,9 @@
           await refreshBasketOptimization();
         } else if (appState.view === "custom_basket") {
           await initCustomBasketPage();
+        } else if (appState.view === "sepetim") {
+          renderCurrentView();
+          await sepetimYukle();
         } else if (appState.view === "deals") {
           await loadDeals();
           renderCurrentView();

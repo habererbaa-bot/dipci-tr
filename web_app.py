@@ -15,7 +15,7 @@ from dataclasses import asdict
 from datetime import datetime
 import sqlite3
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 from urllib.parse import urlparse
 
@@ -713,6 +713,21 @@ def serve_basket_seo_page():
             canonical_url=f"{CANONICAL_ORIGIN}/sepet",
             json_ld_objects=build_organization_and_website_schema(),
             initial_view="basket",
+        ),
+        headers=NO_CACHE_HTML_HEADERS,
+    )
+
+
+@app.get("/sepetim", response_class=HTMLResponse)
+def serve_sepetim_page():
+    return HTMLResponse(
+        render_seo_hydrated_spa(
+            _read_index_template(),
+            title="Sepetim | dipci.tr",
+            description="Seçtiğiniz mağazalardan eklediğiniz ürünler, toplam fiyat, en ucuz ve en pahalı toplam, fiyat değişimleri.",
+            canonical_url=f"{CANONICAL_ORIGIN}/sepetim",
+            json_ld_objects=build_organization_and_website_schema(),
+            initial_view="sepetim",
         ),
         headers=NO_CACHE_HTML_HEADERS,
     )
@@ -1941,6 +1956,48 @@ def api_basket_presets():
         "presets": list(PRESET_BASKETS.values()),
         "quick_staples": QUICK_STAPLES,
     }
+
+
+class SepetimOge(BaseModel):
+    product_key: str
+    platform: str = ""
+
+
+class SepetimPayload(BaseModel):
+    items: List[SepetimOge] = []
+
+
+@app.post("/api/sepetim")
+def api_sepetim(payload: SepetimPayload):
+    """Sepetim (Kemal, 29 Kas 2026): kullanıcının seçtiği satıcıdan eklediği ürünlerin GÜNCEL fiyatları.
+    Her ürün için seçilen satıcının şimdiki fiyatı, en ucuz ve en pahalı güvenilir teklif ve tüm teklifler döner;
+    toplamlar ve "fiyat değişti / daha ucuz alternatif geldi" karşılaştırması tarayıcıda yapılır."""
+    sonuc = []
+    for oge in payload.items[:60]:
+        prod = db.conn.execute("SELECT product_key, brand, family_name, image_url FROM canonical_products WHERE product_key = ?",
+                               (oge.product_key,)).fetchone()
+        if not prod:
+            sonuc.append({"product_key": oge.product_key, "platform": oge.platform, "bulunamadi": True})
+            continue
+        quotes = db.get_latest_market_quotes(oge.product_key)
+        guvenilir = [q for q in quotes if q.seller_type in ("OFFICIAL", "AUTHORIZED") and q.seller_rating >= 8.8] or quotes
+        teklifler = {}
+        for q in sorted(guvenilir, key=lambda q: q.effective_pack_price):
+            if q.effective_pack_price > 0 and q.platform not in teklifler:
+                teklifler[q.platform] = {
+                    "platform": q.platform, "seller_name": q.seller_name, "price": round(q.effective_pack_price, 2),
+                    "url": affiliate_builder.build_tracking_url(q.url, sub_id="dipci_sepetim") if q.url else "",
+                }
+        liste = sorted(teklifler.values(), key=lambda t: t["price"])
+        secilen = teklifler.get(oge.platform)
+        sonuc.append({
+            "product_key": oge.product_key, "platform": oge.platform,
+            "name": f"{prod['brand']} {prod['family_name']}".strip(), "image": prod["image_url"] or "",
+            "slug": key_to_slug(oge.product_key),
+            "secilen": secilen, "en_ucuz": liste[0] if liste else None, "en_pahali": liste[-1] if liste else None,
+            "teklifler": liste,
+        })
+    return {"ok": True, "items": sonuc, "zaman": datetime.now().isoformat(timespec="seconds")}
 
 
 @app.post("/api/basket/optimize")
