@@ -1883,10 +1883,10 @@
             </span>
           `;
           const cls = "pc-row" + (isLowest ? " win" : "");
-          if (destUrl) {
-            return `<a href="${escapeHtml(destUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="${cls}">${content}</a>`;
-          }
-          return `<div class="${cls}">${content}</div>`;
+          const satir = destUrl
+            ? `<a href="${escapeHtml(destUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="${cls}" style="flex:1;min-width:0">${content}</a>`
+            : `<div class="${cls}" style="flex:1;min-width:0">${content}</div>`;
+          return `<div style="display:flex;align-items:center;gap:6px">${satir}${sepetimArti(p, q)}</div>`;
         }).join("");
         const bestQ = quotes[0];
         const bestHtml = bestQ ? `<div class="pc-best num"><b>${Number(bestQ.pack_price || 0).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL</b><span>en ucuz: ${escapeHtml(getBrandStyle(bestQ.platform, true).short)}</span></div>` : "";
@@ -5078,6 +5078,35 @@
         ? `<button type="button" onclick="sepetimCikar('${key}')" class="px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-semibold" aria-label="Sepetimden çıkar">✓ Sepetimde</button>`
         : `<button type="button" onclick="sepetimEkle('${key}', '${plat}')" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:border-emerald-500 hover:text-emerald-700 text-slate-700 text-xs font-semibold" aria-label="${escapeHtml(o.seller_name)} satıcısından sepetime ekle">+ Sepetime ekle</button>`;
     }
+    // Ana sayfa kartındaki her mağaza satırının yanında "+" (Kemal, 29 Kas 2026: "mouse üzerine gelince sepetime ekle yazsa")
+    window.__kartUrun = window.__kartUrun || {};
+    function sepetimArti(p, q) {
+      window.__kartUrun[p.product_key] = p;
+      const var_ = sepetimOku().find(x => x.product_key === p.product_key && x.platform === q.platform);
+      const key = escapeHtml(p.product_key).replace(/'/g, "&#39;");
+      const plat = escapeHtml(q.platform).replace(/'/g, "&#39;");
+      const ad = escapeHtml(q.seller_name || getBrandStyle(q.platform, true).short);
+      const stil = "flex:0 0 auto;width:34px;height:34px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;line-height:1;cursor:pointer;";
+      return var_
+        ? `<button type="button" onclick="event.stopPropagation();sepetimCikar('${key}')" title="Sepetimde (çıkarmak için tıklayın)" aria-label="${ad} sepetimde, çıkar" style="${stil}background:#059669;color:#fff;border:1px solid #059669">✓</button>`
+        : `<button type="button" onclick="event.stopPropagation();sepetimKartEkle('${key}', '${plat}')" title="Sepetime ekle" aria-label="${ad} fiyatıyla sepetime ekle" class="sepetim-arti" style="${stil}background:#fff;color:#334155;border:1px solid #cbd5e1">+</button>`;
+    }
+    function sepetimKartEkle(productKey, platform) {
+      const p = window.__kartUrun[productKey];
+      if (!p) return;
+      const q = (p.top_quotes || []).find(x => x.platform === platform) || {};
+      const snap = {};
+      (p.top_quotes || []).forEach(x => { if (!(x.platform in snap) || x.pack_price < snap[x.platform]) snap[x.platform] = x.pack_price; });
+      const liste = sepetimOku().filter(x => x.product_key !== productKey);
+      liste.push({
+        product_key: productKey, platform, seller_name: q.seller_name || platform,
+        name: ((p.brand || "") + " " + (p.family_name || "")).trim(), image: p.image_url || "",
+        price_added: q.pack_price || 0, added_at: Date.now(), snap, snap_at: Date.now()
+      });
+      sepetimYaz(liste);
+      showToast((q.seller_name || "Satıcı") + " fiyatıyla sepetinize eklendi.", "success");
+      renderCurrentView();
+    }
     function sepetimEkle(productKey, platform) {
       const d = appState.productDetail;
       const o = d && (d.offers || []).find(x => x.platform === platform);
@@ -5449,6 +5478,7 @@
     #appInstallSheet .vazgec{background:#fff;border:1px solid #e2e8f0;color:#475569}
     #appInstallSheet .yukle{background:#059669;border:0;color:#fff}
     #appInstallSheet .yukle:hover{background:#047857}
+    .sepetim-arti:hover{border-color:#059669!important;color:#059669!important;background:#ecfdf5!important}
   </style>
   <div id="appInstallSheet" class="hidden" role="dialog" aria-modal="true" aria-labelledby="appInstallTitle">
     <div class="kutu">
