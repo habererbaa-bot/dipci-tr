@@ -5078,7 +5078,7 @@
     function sepetimDugme(prod, o) {
       const var_ = sepetimOku().find(x => x.product_key === prod.product_key);
       const bu = var_ && var_.platform === o.platform;
-      const key = escapeHtml(prod.product_key).replace(/'/g, "&#39;");
+      const key = sepetimJsArg(prod.product_key);
       const plat = escapeHtml(o.platform).replace(/'/g, "&#39;");
       return bu
         ? `<button type="button" onclick="sepetimCikar('${key}')" class="px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-semibold" aria-label="Sepetimden çıkar">✓ Sepetimde</button>`
@@ -5089,7 +5089,7 @@
     function sepetimArti(p, q) {
       window.__kartUrun[p.product_key] = p;
       const var_ = sepetimOku().find(x => x.product_key === p.product_key && x.platform === q.platform);
-      const key = escapeHtml(p.product_key).replace(/'/g, "&#39;");
+      const key = sepetimJsArg(p.product_key);
       const plat = escapeHtml(q.platform).replace(/'/g, "&#39;");
       const ad = escapeHtml(q.seller_name || getBrandStyle(q.platform, true).short);
       const stil = "flex:0 0 auto;width:30px;height:30px;margin-right:6px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;line-height:1;cursor:pointer;";
@@ -5198,6 +5198,8 @@
       }
       return notlar;
     }
+    // onclick="f('...')" içine güvenli metin: tırnak ve ters bölü kaçışlı, sonra HTML kaçışlı (Codex denetimi, 1 Ara)
+    function sepetimJsArg(v) { return escapeHtml(JSON.stringify(String(v)).slice(1, -1).replace(/'/g, "\\x27")); }
     function renderSepetimView() {
       const kayitlar = sepetimOku();
       if (!kayitlar.length) {
@@ -5210,16 +5212,20 @@
       }
       const veri = (appState.sepetimVeri && appState.sepetimVeri.items) || [];
       const yukleniyor = appState.sepetimYukleniyor && !veri.length;
-      let toplam = 0, enUcuz = 0, enPahali = 0, eksik = 0, degisimVar = false;
+      let toplam = 0, enUcuz = 0, enPahali = 0, eksik = 0, tasarruf = 0, degisimVar = false;
       const satirlar = kayitlar.map(k => {
         const v = veri.find(x => x.product_key === k.product_key) || {};
         const fiyat = v.secilen ? v.secilen.price : (yukleniyor ? k.price_added : null);
-        if (fiyat != null) toplam += fiyat; else eksik++;
-        if (v.en_ucuz) enUcuz += v.en_ucuz.price; else enUcuz += (fiyat || 0);
-        if (v.en_pahali) enPahali += v.en_pahali.price; else enPahali += (fiyat || 0);
+        // Codex denetimi (1 Ara): üç toplam da aynı ürünlerle (seçilen satıcıda fiyatı olanlar) kıyaslanır
+        if (fiyat != null) {
+          toplam += fiyat;
+          const ucuz = v.en_ucuz ? Math.min(v.en_ucuz.price, fiyat) : fiyat;
+          enUcuz += ucuz; tasarruf += fiyat - ucuz;
+          enPahali += v.en_pahali ? Math.max(v.en_pahali.price, fiyat) : fiyat;
+        } else eksik++;
         const notlar = v.teklifler ? sepetimDegisimler(k, v) : [];
         if (notlar.length) degisimVar = true;
-        const key = escapeHtml(k.product_key).replace(/'/g, "&#39;");
+        const key = sepetimJsArg(k.product_key);
         const eklendiFark = v.secilen && k.price_added ? v.secilen.price - k.price_added : 0;
         const secenekler = (v.teklifler || []).map(t =>
           `<option value="${escapeHtml(t.platform)}" ${t.platform === k.platform ? "selected" : ""}>${escapeHtml(t.seller_name)} · ${sepetimTl(t.price)}</option>`).join("");
@@ -5240,7 +5246,7 @@
                   : `<span class="text-xs text-slate-600">${escapeHtml(k.seller_name)}</span>`}
                 ${v.secilen && v.secilen.url ? `<a href="${escapeHtml(v.secilen.url)}" target="_blank" rel="noopener" class="text-xs font-semibold text-emerald-700 hover:underline">Mağazaya git ↗</a>` : ""}
               </div>
-              ${notlar.map(n => `<div class="mt-1.5 text-xs rounded-lg px-2.5 py-1.5 ${n.tur === "iyi" ? "bg-emerald-50 text-emerald-800" : n.tur === "firsat" ? "bg-amber-50 text-amber-900" : "bg-rose-50 text-rose-800"}">${n.metin}${n.platform ? ` <button type="button" onclick="sepetimSaticiSec('${key}', '${escapeHtml(n.platform)}')" class="ml-1 font-semibold underline">Bu satıcıya geç</button>` : ""}</div>`).join("")}
+              ${notlar.map(n => `<div class="mt-1.5 text-xs rounded-lg px-2.5 py-1.5 ${n.tur === "iyi" ? "bg-emerald-50 text-emerald-800" : n.tur === "firsat" ? "bg-amber-50 text-amber-900" : "bg-rose-50 text-rose-800"}">${n.metin}${n.platform ? ` <button type="button" onclick="sepetimSaticiSec('${key}', '${escapeHtml(String(n.platform).replace(/[^a-z0-9_-]/gi, ''))}')" class="ml-1 font-semibold underline">Bu satıcıya geç</button>` : ""}</div>`).join("")}
             </div>
             <div class="shrink-0 text-right">
               <div class="text-base font-bold text-slate-900 num">${fiyat != null ? sepetimTl(fiyat) : "—"}</div>
@@ -5264,10 +5270,10 @@
           <ul class="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">${satirlar}</ul>
           <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
             <div class="flex items-center justify-between"><span class="text-sm font-semibold text-slate-900">Seçtiğiniz satıcılarla toplam</span><span class="text-lg font-bold text-slate-900 num">${sepetimTl(toplam)}</span></div>
-            ${eksik ? `<div class="text-xs text-rose-700">${eksik} ürün seçtiğiniz satıcıda şu an yok; toplama katılmadı.</div>` : ""}
+            ${eksik ? `<div class="text-xs text-rose-700">${eksik} ürün seçtiğiniz satıcıda şu an yok; hiçbir toplama katılmadı.</div>` : ""}
             <div class="flex items-center justify-between border-t border-slate-100 pt-2.5"><span class="text-sm text-emerald-800">Hepsini en ucuz satıcıdan alsaydınız</span><span class="text-base font-bold text-emerald-700 num">${sepetimTl(enUcuz)}</span></div>
             <div class="flex items-center justify-between"><span class="text-sm text-rose-800">Hepsini en pahalı satıcıdan alsaydınız</span><span class="text-base font-bold text-rose-700 num">${sepetimTl(enPahali)}</span></div>
-            ${toplam - enUcuz >= 0.5 ? `<div class="text-xs text-slate-600 pt-1">En ucuz satıcıları seçerseniz <strong class="text-emerald-700">${sepetimTl(toplam - enUcuz)}</strong> daha az ödersiniz.</div>` : ""}
+            ${tasarruf >= 0.5 ? `<div class="text-xs text-slate-600 pt-1">En ucuz satıcıları seçerseniz <strong class="text-emerald-700">${sepetimTl(tasarruf)}</strong> daha az ödersiniz.</div>` : ""}
             <p class="text-[11px] text-slate-500 pt-1">Fiyatlar mağazalardan alınır ve gün içinde değişebilir; kargo dahil değildir.</p>
           </div>
         </section>`;

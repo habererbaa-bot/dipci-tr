@@ -106,9 +106,10 @@ def _fiyat(s: str) -> float:
 _BEDEN = re.compile(r"\s*[-–,/]?\s*\b(?:beden\s*)?(?:xxs|xs|s|m|l|xl|xxl|xxxl|[2-5]xl|\d{2}(?:[.,]5)?|\d{2}/\d{2})\s*$", re.I)
 
 
-def _anahtar(marka: str, baslik: str) -> str:
+def _anahtar(marka: str, baslik: str, beden_at: bool = True) -> str:
     b = baslik.strip()
-    for _ in range(2):
+    # Koçtaş/D&R'da sondaki sayı beden değil ölçüdür ("Seramik Karo 30" ≠ "60"): yalnız giyim mağazalarında atılır (1 Ara 2026)
+    for _ in range(2 if beden_at else 0):
         b = _BEDEN.sub("", b)
     return re.sub(r"\s+", " ", f"{marka} {b}".lower()).strip()
 
@@ -181,7 +182,7 @@ def aktar(dosya: str, token: str, sinir: int = 0) -> dict:
         if fiyat <= 1 or not u["ad"] or not u["link"]:
             continue
         marka = u["marka"] or magaza_adi
-        k = _anahtar(marka, u["ad"])
+        k = _anahtar(marka, u["ad"], beden_at=bool(sabit_kat))
         onceki = urunler.get(k)
         if not onceki or fiyat < onceki["fiyat_son"]:
             u["fiyat_son"], u["marka"] = fiyat, marka

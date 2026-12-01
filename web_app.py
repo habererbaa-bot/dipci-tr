@@ -22,7 +22,7 @@ from urllib.parse import urlparse
 from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from affiliate import AffiliateLinkBuilder
 from audit_engine import MarketDedektifiAuditEngine
@@ -1961,8 +1961,8 @@ def api_basket_presets():
 
 
 class SepetimOge(BaseModel):
-    product_key: str
-    platform: str = ""
+    product_key: str = Field(min_length=1, max_length=240)
+    platform: str = Field(default="", max_length=80)
 
 
 class SepetimPayload(BaseModel):
@@ -1970,12 +1970,17 @@ class SepetimPayload(BaseModel):
 
 
 @app.post("/api/sepetim")
-def api_sepetim(payload: SepetimPayload):
+def api_sepetim(payload: SepetimPayload, request: Request):
     """Sepetim (Kemal, 29 Kas 2026): kullanıcının seçtiği satıcıdan eklediği ürünlerin GÜNCEL fiyatları.
     Her ürün için seçilen satıcının şimdiki fiyatı, en ucuz ve en pahalı güvenilir teklif ve tüm teklifler döner;
     toplamlar ve "fiyat değişti / daha ucuz alternatif geldi" karşılaştırması tarayıcıda yapılır."""
+    _enforce_rate_limit(request, "sepetim", 30, 60)  # Codex denetimi, 1 Ara 2026
     sonuc = []
+    gorulen = set()
     for oge in payload.items[:60]:
+        if (oge.product_key, oge.platform) in gorulen:
+            continue
+        gorulen.add((oge.product_key, oge.platform))
         prod = db.conn.execute("SELECT product_key, brand, family_name, image_url FROM canonical_products WHERE product_key = ?",
                                (oge.product_key,)).fetchone()
         if not prod:

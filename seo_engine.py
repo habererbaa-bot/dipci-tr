@@ -76,6 +76,14 @@ CATEGORY_META: Dict[str, Dict[str, str]] = {
 }
 
 
+
+def _betik_json(obj) -> str:
+    """<script> içine güvenli JSON: ürün/satıcı adındaki "</script>" vb. betiği kıramasın (Codex denetimi, 1 Ara 2026)."""
+    t = json.dumps(obj, ensure_ascii=False)
+    for k in ("<", ">", "&", chr(0x2028), chr(0x2029)):
+        t = t.replace(k, "%su%04x" % (chr(92), ord(k)))
+    return t
+
 def key_to_slug(product_key: str) -> str:
     return product_key.replace("_", "-").lower()
 
@@ -425,7 +433,7 @@ def render_seo_hydrated_spa(
     esc_canon = html.escape(canonical_url)
 
     ld_scripts = "\n  ".join(
-        f'<script type="application/ld+json">{json.dumps(obj, ensure_ascii=False)}</script>'
+        f'<script type="application/ld+json">{_betik_json(obj)}</script>'
         for obj in json_ld_objects
     )
 
@@ -472,7 +480,7 @@ def render_seo_hydrated_spa(
         "initialView": initial_view,
         "canonicalOrigin": CANONICAL_ORIGIN,
     }
-    boot_script = f"<script>window.__DIPCI_BOOT__ = {json.dumps(boot_cfg, ensure_ascii=False)};</script>"
+    boot_script = f"<script>window.__DIPCI_BOOT__ = {_betik_json(boot_cfg)};</script>"
 
     enriched = raw_index_html.replace(
         "<title>dipci.tr — Fiyat Röntgeni, Reyon Kamerası & Doğrulanmış Alışveriş Ağı</title>",
@@ -682,7 +690,7 @@ def build_corporate_identity_html() -> str:
     Amazon Gelir Ortaklığı / ReklamAction / Admitad yayıncı incelemeleri için
     resmi Kurumsal Kimlik, Etik Duvar, KVKK ve #işbirliği Şeffaflık Sayfası.
     """
-    org_ld = json.dumps(build_organization_and_website_schema()[0], ensure_ascii=False)
+    org_ld = _betik_json(build_organization_and_website_schema()[0])
     return f"""<!DOCTYPE html>
 <html lang="tr">
 <head>
