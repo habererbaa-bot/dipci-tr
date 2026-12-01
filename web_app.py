@@ -1156,8 +1156,10 @@ def _onbellek_bayat_al(depo: dict, anahtar):
 
 
 def _onbellek_koy(depo: dict, anahtar, deger):
-    if len(depo) > 500:
-        depo.clear()
+    # 1 Ara 2026: 500 kayıt (bazıları binlerce ürünlük liste) web işçisini 2 saatte 6 GB'a şişiriyordu; en eski yarısı atılır
+    if len(depo) > 150:
+        for k in sorted(depo, key=lambda k: depo[k][0])[:75]:
+            depo.pop(k, None)
     depo[anahtar] = (time.time(), deger)
     return deger
 
@@ -1437,7 +1439,7 @@ def list_products(
             "max_savings_pct": float(global_stats["max_sav"] or 0.0),
         },
     }
-    if onbellek_anahtar is not None:
+    if onbellek_anahtar is not None and limit <= 300:  # dev listeler (tüm katalog) bellekte tutulmaz
         _onbellek_koy(_LISTE_ONBELLEK, onbellek_anahtar, sonuc)
     return sonuc
 
