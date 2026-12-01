@@ -52,6 +52,21 @@ from live_sync import (
 from memory_db import PriceMemoryDB
 from variant_guard import is_same_variant
 from scanner import compute_ean13_with_check
+
+
+def _kilitte_dene(conn, is_, kez: int = 8):
+    """'database is locked' olursa geri al, artan aralıklarla bekleyip yeniden dene (1 Ara 2026)."""
+    for i in range(kez):
+        try:
+            return is_()
+        except Exception as e:
+            if "locked" not in str(e) or i == kez - 1:
+                raise
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            time.sleep(5 + 5 * i)
 from seo_engine import CANONICAL_ORIGIN, key_to_slug
 import ev_baglanti
 ev_baglanti.kur()  # engellenen sitelere Kemal'in ev internetinden git (17 Kas 2026)
@@ -1635,21 +1650,31 @@ class AutoCatalogEngine:
                         var[o["platform"]] = o
                         magaza_eklenen += 1
                 offers = list(var.values())
-            if offers:
-                pk = self.persist_offers_for_product(
-                    raw_brand=r["brand"], raw_title=q, offers=offers,
-                    ping_search_engines=False, commit=False, update_index=False,
-                )
-                if pk:
-                    enriched += 1
-                    offers_added += len(offers)
-            self.db.conn.execute(
-                "INSERT INTO online_tazelik(product_key, son) VALUES (?, datetime('now')) "
-                "ON CONFLICT(product_key) DO UPDATE SET son = excluded.son", (r["product_key"],))
-            # Her üründen sonra kaydet: uzun yazma kilidi siteyi ve radarı kilitliyordu (17 Kas 2026).
-            self.db.conn.commit()
+            def _yaz():
+                pk_ = None
+                if offers:
+                    pk_ = self.persist_offers_for_product(
+                        raw_brand=r["brand"], raw_title=q, offers=offers,
+                        ping_search_engines=False, commit=False, update_index=False,
+                    )
+                self.db.conn.execute(
+                    "INSERT INTO online_tazelik(product_key, son) VALUES (?, datetime('now')) "
+                    "ON CONFLICT(product_key) DO UPDATE SET son = excluded.son", (r["product_key"],))
+                # Her üründen sonra kaydet: uzun yazma kilidi siteyi ve radarı kilitliyordu (17 Kas 2026).
+                self.db.conn.commit()
+                return pk_
+            # 1 Ara 2026: başka işin yazma kilidi yüzünden 19 Kas'tan beri her turda çöküyordu; bekle, yeniden dene,
+            # yine olmazsa yalnız bu ürünü atla.
+            try:
+                pk = _kilitte_dene(self.db.conn, _yaz)
+            except Exception as e:
+                print("urun atlandi:", r["product_key"], e)
+                pk = None
+            if pk:
+                enriched += 1
+                offers_added += len(offers)
             time.sleep(1.2)
-        self.db.conn.commit()
+        _kilitte_dene(self.db.conn, self.db.conn.commit)
         if tarayici is not None:
             try:
                 tarayici.__exit__(None, None, None)
@@ -1660,7 +1685,7 @@ class AutoCatalogEngine:
                 state_path.write_text(str((start + len(batch)) % len(rows)))
             except Exception:
                 pass
-        indexed = self.db.rebuild_catalog_index([r["product_key"] for r in batch])  # yalnız taranan ürünler
+        indexed = _kilitte_dene(self.db.conn, lambda: self.db.rebuild_catalog_index([r["product_key"] for r in batch]))  # yalnız taranan ürünler
         return {"ok": True, "elapsed_sec": round(time.time() - t0, 1), "scanned": len(batch),
                 "enriched": enriched, "online_offers_added": offers_added, "magaza_sitesi_teklif": magaza_eklenen, "indexed": indexed}
 
