@@ -1609,7 +1609,10 @@ class AutoCatalogEngine:
         Her çalışmada sıradaki `limit` ürün taranır (dönüşümlü); Akakçe'yi yormamak için yavaş gider."""
         t0 = time.time()
         rows = self.db.conn.execute(
-            "SELECT product_key, brand, family_name, category FROM product_catalog_index ORDER BY offer_count DESC, product_key"
+            # 1 Ara 2026: markasız "Temel İhtiyaç" ve yalnız kendi mağazasında satılan giyim taranmaz; markalı ürünler sırayla
+            "SELECT product_key, brand, family_name, category FROM product_catalog_index "
+            "WHERE brand <> 'Temel İhtiyaç' AND category <> 'giyim_aksesuar' AND length(brand) >= 2 "
+            "ORDER BY offer_count DESC, product_key"
         ).fetchall()
         if not rows:
             return {"ok": True, "enriched": 0}
