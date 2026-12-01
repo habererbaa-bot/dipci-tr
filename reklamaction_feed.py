@@ -46,6 +46,18 @@ def _durum_yaz(d: dict) -> None:
     DURUM.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+def _dene(is_, kez: int = 8):
+    """Başka bir iş veritabanına yazarken "database is locked" gelirse bekleyip yeniden dener (1 Ara 2026:
+    Gap aktarımı bu hatayla her turda düşüyordu)."""
+    for n in range(kez):
+        try:
+            return is_()
+        except Exception as e:
+            if "locked" not in str(e) or n == kez - 1:
+                raise
+            time.sleep(5 + 5 * n)
+
+
 def _sure_bitti() -> bool:
     return time.time() - _BASLANGIC > SURE_BUTCESI
 
@@ -205,15 +217,15 @@ def aktar(dosya: str, token: str, sinir: int = 0) -> dict:
         if pk:
             yazilan += 1
             degisen.append(pk)
-            db.conn.execute("UPDATE canonical_products SET category = ? WHERE product_key = ? AND "
-                            "(category IS NULL OR category = '' OR category = 'gida')", (kategori, pk))
+            _dene(lambda: db.conn.execute("UPDATE canonical_products SET category = ? WHERE product_key = ? AND "
+                                          "(category IS NULL OR category = '' OR category = 'gida')", (kategori, pk)))
             if u["img"]:
-                db.conn.execute("UPDATE canonical_products SET image_url = ? WHERE product_key = ? AND "
-                                "(image_url IS NULL OR image_url = '')", (u["img"], pk))
-        if True:  # her üründen sonra kaydet: 50 üründe bir kaydetmek 8 sn kilit tutuyordu, üye girişi düşüyordu (19 Kas)
-            db.conn.commit()
-    db.conn.commit()
-    db.rebuild_catalog_index(degisen)  # yalnız bu mağazanın ürünleri, 400'lük parçalarla
+                _dene(lambda: db.conn.execute("UPDATE canonical_products SET image_url = ? WHERE product_key = ? AND "
+                                              "(image_url IS NULL OR image_url = '')", (u["img"], pk)))
+        # her üründen sonra kaydet: 50 üründe bir kaydetmek 8 sn kilit tutuyordu, üye girişi düşüyordu (19 Kas)
+        _dene(db.conn.commit)
+    _dene(db.conn.commit)
+    _dene(lambda: db.rebuild_catalog_index(degisen))  # yalnız bu mağazanın ürünleri, 400'lük parçalarla
     durum = _durum()
     durum[dosya] = {"devam": i, "son": kayit.get("son", 0)} if yarim else {"devam": 0, "son": time.time()}
     _durum_yaz(durum)
