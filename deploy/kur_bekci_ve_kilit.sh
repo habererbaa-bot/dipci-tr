@@ -24,6 +24,9 @@ for svc in "${!JOBS[@]}"; do
     continue
   fi
   IFS='|' read -r max_sec cmd <<< "${JOBS[$svc]}"
+  # Canlı fiyat işleri sırayı bekler; -n ile Akakçe katalog işi yüzünden hiç çalışamıyordu (2 Ara 2026)
+  bekle="-n"
+  case "$svc" in dipci-online|dipci-tazele) bekle="-w 3000" ;; esac
   dropdir="/etc/systemd/system/${svc}.service.d"
   sudo mkdir -p "$dropdir"
   sudo tee "${dropdir}/10-tek-yazici.conf" > /dev/null <<EOF
@@ -32,7 +35,7 @@ Nice=15
 IOSchedulingClass=idle
 RuntimeMaxSec=${max_sec}
 ExecStart=
-ExecStart=/usr/bin/flock -n ${LOCK_FILE} ${cmd}
+ExecStart=/usr/bin/flock ${bekle} ${LOCK_FILE} ${cmd}
 EOF
 done
 

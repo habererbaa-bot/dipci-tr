@@ -1635,7 +1635,11 @@ class AutoCatalogEngine:
         self._tazelik_tablosu()
         enriched = 0
         offers_added = 0
+        taranan = []
         for r in batch:
+            if time.time() - t0 > 20 * 60:  # bekçi 30 dk'da kesiyor: 20 dk'da dur, kalınan yeri yaz (2 Ara 2026)
+                break
+            taranan.append(r)
             q = f"{r['brand']} {r['family_name']}".strip()
             try:
                 offers, _meta = self.lens._search_online_marketplaces_live(q, _extract_pack_info_from_text(q))
@@ -1683,6 +1687,7 @@ class AutoCatalogEngine:
                 tarayici.__exit__(None, None, None)
             except Exception:
                 pass
+        batch = taranan
         if batch_override is None:
             try:
                 state_path.write_text(str((start + len(batch)) % len(rows)))

@@ -103,7 +103,8 @@ def _terminate_pid(pid: int, reason: str) -> None:
 def kill_runaway_jobs() -> List[str]:
     killed = []
     for pid, etimes, rss_mb, cmd in _list_dipci_processes():
-        if "uvicorn" in cmd or "multiprocessing" in cmd:
+        # flock: sıra bekleyen kabuk süreç; süresi işin süresi değildir (2 Ara 2026)
+        if "uvicorn" in cmd or "multiprocessing" in cmd or "flock" in cmd:
             continue
         for script_name, max_sec in MAX_RUNTIME_SEC.items():
             if script_name in cmd and etimes > max_sec:
