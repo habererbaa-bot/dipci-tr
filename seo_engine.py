@@ -704,6 +704,7 @@ def build_corporate_identity_html() -> str:
   <link rel="icon" type="image/png" sizes="96x96" href="/static/brand/favicon-96.png" />
   <link rel="stylesheet" href="/static/app.css" />
   <script type="application/ld+json">{org_ld}</script>
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6500093308715717" crossorigin="anonymous"></script>
 </head>
 <body class="bg-slate-50 text-slate-900 antialiased">
   <header class="bg-white border-b border-slate-200">
@@ -865,6 +866,7 @@ def build_legal_page_html(slug: str) -> str:
     h1{{font-size:26px;margin:0 0 12px}} h2{{font-size:18px;margin:24px 0 6px}}
     a{{color:#047857}} li{{margin:4px 0}} footer{{color:#64748b;font-size:13px;padding:0 16px 32px}}
   </style>
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6500093308715717" crossorigin="anonymous"></script>
 </head>
 <body>
   <header><div class="w"><a href="/"><img src="/static/brand/logo-light.svg?v=8" alt="dipci.tr" style="height:32px" /></a></div></header>

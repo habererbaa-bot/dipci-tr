@@ -1044,6 +1044,11 @@ def serve_service_worker():
     )
 
 
+@app.get("/ads.txt", response_class=PlainTextResponse)
+def serve_ads_txt():
+    return PlainTextResponse("google.com, pub-6500093308715717, DIRECT, f08c47fec0942fa0\n")
+
+
 @app.get("/robots.txt", response_class=PlainTextResponse)
 def serve_robots():
     return PlainTextResponse(build_robots_txt())
