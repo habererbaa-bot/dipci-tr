@@ -191,8 +191,8 @@
   </main>
   <!-- AdSense (Kemal, 7 Ara 2026): yerinde sabit alanlar; sayfa her yeniden çizildiğinde reklam yenilenmesin diye mainContainer dışında -->
   <div id="dipciReklamlar" class="max-w-6xl w-full mx-auto px-4 sm:px-6">
-    <div id="reklamAna" class="dipci-reklam" hidden><span>Reklam</span><ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-6500093308715717" data-ad-slot="2171303429" data-ad-format="auto" data-full-width-responsive="true"></ins></div>
-    <div id="reklamUrun" class="dipci-reklam" hidden><span>Reklam</span><ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-6500093308715717" data-ad-slot="7700117222" data-ad-format="auto" data-full-width-responsive="true"></ins></div>
+    <div id="reklamAna" class="dipci-reklam" hidden><span>Reklam</span><ins class="dipci-ins" style="display:block" data-ad-client="ca-pub-6500093308715717" data-ad-slot="2171303429" data-ad-format="auto" data-full-width-responsive="true"></ins></div>
+    <div id="reklamUrun" class="dipci-reklam" hidden><span>Reklam</span><ins class="dipci-ins" style="display:block" data-ad-client="ca-pub-6500093308715717" data-ad-slot="7700117222" data-ad-format="auto" data-full-width-responsive="true"></ins></div>
   </div>
 
   <!-- KURUMSAL ALT BİLGİ -->
@@ -5302,6 +5302,9 @@
         el.hidden = id !== hedef;
         if (id === hedef && !el.dataset.dolu) {
           el.dataset.dolu = "1";
+          // adsbygoogle.push sayfadaki ilk boş "adsbygoogle" alanını doldurur: gizli alan önce dolmasın diye sınıf yalnız gösterilene verilir
+          const ins = el.querySelector("ins");
+          if (ins) ins.classList.add("adsbygoogle");
           try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (_) {}
         }
       });
