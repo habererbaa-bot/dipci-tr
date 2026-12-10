@@ -5,6 +5,7 @@ paket gramajlarını ve taksit/garanti koşullarını tarih bazlı saklar.
 """
 
 import json
+import os
 import sqlite3
 import statistics
 from dataclasses import dataclass
@@ -65,7 +66,8 @@ class _IpBaglanti:
         # WAL dosyası 24 GB'a şişmişti (19 Kas 2026): denetim noktasından sonra 256 MB'a kırpılsın
         c.execute("PRAGMA journal_size_limit = 268435456")
         # 700K+ ürün ölçeğinde hızlı okuma için 64 MB sayfa önbelleği ve 512 MB mmap
-        c.execute("PRAGMA cache_size = -65536")
+        # Web işçisinde onlarca iş parçacığı var: bağlantı başına 64 MB belleği 6-9 GB'a şişiriyordu (10 Ara 2026)
+        c.execute(f"PRAGMA cache_size = -{int(os.getenv('DIPCI_DB_CACHE_KB', '65536'))}")
         c.execute("PRAGMA mmap_size = 536870912")
         c.execute("PRAGMA temp_store = MEMORY")
         for ad, args, kw in self._kayitlar:

@@ -11,6 +11,7 @@ import socket
 import threading
 import time
 from collections import defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from datetime import datetime
 import sqlite3
@@ -1503,6 +1504,9 @@ def _liste_ogesi(r) -> dict:
         }
 
 
+_TAZELIK_SIRASI = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tazelik")
+
+
 def _tazelik_iste(product_key: str) -> None:
     """Ziyaretçi bir ürüne baktı: online fiyatı 6 saatten eskiyse yenileme kuyruğuna al (dipci-tazele 5 dk'da bir işler)."""
     try:
@@ -1519,7 +1523,8 @@ def _tazelik_iste(product_key: str) -> None:
 @app.get("/api/products/{product_key}")
 def get_product_xray(product_key: str, request: Request):
     # Kuyruğa yazma arka planda: yazma kilidi varken ziyaretçi 15 sn beklemesin (19 Kas 2026)
-    threading.Thread(target=_tazelik_iste, args=(product_key,), daemon=True).start()
+    # 10 Ara 2026: her bakışta yeni iş parçacığı + yeni veritabanı bağlantısı açılıyordu (yüzlerce): tek sıra
+    _TAZELIK_SIRASI.submit(_tazelik_iste, product_key)
     prod = db.conn.execute(
         "SELECT * FROM canonical_products WHERE product_key = ?", (product_key,)
     ).fetchone()
