@@ -24,9 +24,12 @@ for svc in "${!JOBS[@]}"; do
     continue
   fi
   IFS='|' read -r max_sec cmd <<< "${JOBS[$svc]}"
-  # Canlı fiyat işleri sırayı bekler; -n ile Akakçe katalog işi yüzünden hiç çalışamıyordu (2 Ara 2026)
-  bekle="-n"
-  case "$svc" in dipci-online|dipci-tazele) bekle="-w 3000" ;; esac
+  # Her iş sırasını bekler; -n ile sıra doluyken vazgeçiyordu, aktarım ve fiyat eşitleme hiç çalışamıyordu (10 Ara 2026)
+  case "$svc" in
+    dipci-online|dipci-tazele) bekle="-w 3000" ;;
+    dipci-radar|dipci-akakce-katalog|dipci-denetim) bekle="-w 600" ;;
+    *) bekle="-w 6000" ;;
+  esac
   dropdir="/etc/systemd/system/${svc}.service.d"
   sudo mkdir -p "$dropdir"
   sudo tee "${dropdir}/10-tek-yazici.conf" > /dev/null <<EOF
