@@ -30,7 +30,10 @@ GENEL_MARKA = {"", "populer", "diger", "adet", "markasiz", "genel", "ozel", "hom
 DOLGU = {"ve", "ile", "icin", "the", "adet", "urunu"}
 RENK = {"siyah", "beyaz", "kirmizi", "mavi", "yesil", "sari", "pembe", "mor", "gri", "turuncu", "lacivert", "kahverengi", "bej",
         "krem", "gumus", "altin", "gold", "silver", "black", "white", "blue", "red", "green", "pink", "grey", "gray", "antrasit",
-        "titanyum", "bordo", "lila", "ekru", "fume", "inox", "bronz", "rose", "haki", "turkuaz", "brown", "beige", "kahve", "vizon", "mint", "bakir", "murdum"}
+        "titanyum", "bordo", "lila", "ekru", "fume", "inox", "bronz", "rose", "haki", "turkuaz", "brown", "beige", "kahve", "vizon", "mint", "bakir", "murdum",
+        "fusya", "fuchsia", "eflatun", "petrol", "indigo", "leylak", "somon", "mercan", "hardal", "kiremit", "camel", "taba", "kum",
+        "seffaf", "transparan", "renkli", "platin", "krom", "purple", "yellow", "orange", "navy", "cream", "graphite", "grafit",
+        "ceviz", "mese", "sonoma", "wenge", "venge", "pudra", "nude", "kemik", "seftali", "zumrut", "visne"}
 OLCU = re.compile(r"(\d+(?:[.,]\d+)?)\s*(gb|tb|ml|cl|lt|l|litre|gr|g|kg|mah|w|watt|cm|mm|m|inc|inch|hz|v|parca|yikama|beden|numara|no|'?l[iu]|adet|rulo|kapsul|paket|x)(?![a-z])")
 OLCU_KOD = re.compile(r"^\d+(?:gb|tb|ml|cl|lt|l|gr|g|kg|mah|w|cm|mm|m|inc|hz|v|k|li|lu|parca|x\d*|in1|btu|mp|rpm|bar|yas|ay)$|^\d+x\d+(?:x\d+)?(?:cm|mm)?$|^(?:ip|usb|cat|hdmi|ddr|wifi|rtx|gtx|core|ryzen|ps)\d+\w?$")
 

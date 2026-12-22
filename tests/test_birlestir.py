@@ -65,6 +65,7 @@ def test_ayri_kalmasi_gerekenler(db):
         ("Shimano", "Deore CS-M4100-10 10 Vites 11-46T Ruble", "Kaset Deore 10 Vites 11-42t Cs-m4100-10", 2697, 3210, "koctas", "default"),
         ("Giz Home", "Kilim 1718225a 120x180 Brown", "Kilim 1718225a 120x180 Gold", 1899, 1899, "koctas", "default"),
         ("Altus", "ALA310HW ALA535HW Ankastre Set", "ALA310HW ALA535HW Beyaz Ankastre 3 Set", 24337, 25784, "koctas", "default"),
+        ("Singer", "Simple 3223r Dikiş ve Nakış Makinesi - Fuşya", "Simple 3223R Kırmızı Dikiş Makinesi", 7406, 7303, "koctas", "default"),
         ("Orcamp", "Alüminyum El Tostu Out-1600", "Granit Kaplama El Tostu OUT-1600", 1091, 991, "koctas", "default"),
         ("Samsung", "SM-S931B Telefon 128 GB", "SM-S931B Telefon", 40000, 42000, "dr", "default"),                               # kapasite belirsiz
     ]):
