@@ -117,6 +117,8 @@ def test_marka_onbellegi_ayni_urunu_bulur_ve_hizlidir(tmp_path):
 def test_kesin_ayni():
     from variant_guard import kesin_ayni as k
     for a, b in (("Audi A3 Jant", "Audi Tt Jant"), ("Dienni Dolap 44x44x243", "Dienni Dolap 60x44x163"),
-                 ("Alvinka Mb-e90s45s40-2", "Alvinka Mb-e90s40s45-2"), ("Vivense Milda 55 140x200", "Vivense Milda 55 100x300")):
+                 ("Alvinka Mb-e90s45s40-2", "Alvinka Mb-e90s40s45-2"), ("Vivense Milda 55 140x200", "Vivense Milda 55 100x300"),
+                 ("Süsle Albüm Pembe", "Süsle Albüm Mavi"), ("Citroen C1 Kolçak İnce Bej", "Citroen C1 Kolçak Kalın Siyah"),
+                 ("Startcar S5 Kılıf Bej Elit", "Startcar S5 Kılıf Füme Exclusive")):
         assert not k(a, b), (a, b)
     assert k("Apple iPhone 16 128 GB", "Apple iPhone 16 128 GB Siyah")

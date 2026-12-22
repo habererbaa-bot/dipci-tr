@@ -212,7 +212,7 @@ def test_eski_tetikleyiciler_degisir(db):
 
 def test_guvenli_grup(db):
     from urun_birlestir import adaylar, guvenli
-    for a, b, marka, x, y, kat in (("n1", "n2", "Nike", "Court Vision DH2987-100 Beyaz Ayakkabı", "Court Vision DH2987-100 Spor Ayakkabı", "giyim_aksesuar"),
+    for a, b, marka, x, y, kat in (("n1", "n2", "Nike", "Court Vision DH2987-100 Beyaz Ayakkabı", "Court Vision DH2987-100 Spor Ayakkabı", "diger"),
                                    ("k1", "k2", "Kiwi", "KEP-6810 Epilasyon Aleti", "Kep-6810 Epilasyon Cihazı", "teknoloji_beyaz_esya")):
         ekle(db, a, marka, x, 1000, "dr")
         ekle(db, b, marka, y, 1050, "koctas")

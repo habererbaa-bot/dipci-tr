@@ -155,9 +155,14 @@ def adaylar(db: PriceMemoryDB) -> list:
     return [c for c in ciftler if c[1][0] not in tasinan]
 
 
+GIYIM_MARKA = {"nike", "adidas", "the north face", "salomon", "new balance", "converse", "quiksilver", "puma", "reebok", "asics",
+               "skechers", "columbia", "timberland", "vans", "under armour", "hummel", "lacoste", "tommy hilfiger", "levis", "levi s"}
+
+
 def guvenli(ciftler: list) -> list:
     """Yalnız üretici stok kodu aynı olan giyim/ayakkabı ve Lego: elle bakılan 200 örnekte yanlış çıkmayan grup (22 Ara 2026)."""
-    return [c for c in ciftler if c[0] == "model" and (c[1][6] == "lego" or c[1][8] == c[2][8] == "giyim_aksesuar")]
+    return [c for c in ciftler if c[0] == "model" and (
+        c[1][6] == "lego" or c[1][6] in GIYIM_MARKA or c[1][8] == c[2][8] == "giyim_aksesuar")]
 
 
 def _tablolar(conn) -> list:

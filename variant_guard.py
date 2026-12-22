@@ -131,6 +131,10 @@ def kesin_ayni(urun_adi: str, teklif_basligi: str) -> bool:
     if not (teklif_basligi and teklif_uyumlu(urun_adi, teklif_basligi) and ayni_model(urun_adi, teklif_basligi)):
         return False
     x, y = ({k for k in re.findall(r"[a-z0-9]+", _norm(t)) if any(c.isdigit() for c in k)} for t in (urun_adi, teklif_basligi))
+    if x - y and y - x:
+        return False
+    # İki tarafta da ötekinde olmayan kelime varsa (Pembe / Mavi, İnce / Kalın, Elit / Exclusive) başka seçenektir
+    x, y = ({k[:5] for k in re.findall(r"[a-z]{3,}", _norm(t))} for t in (urun_adi, teklif_basligi))
     return not (x - y and y - x)
 
 
