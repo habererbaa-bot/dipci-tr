@@ -98,6 +98,34 @@ class _IpBaglanti:
             setattr(self._baglanti(), ad, deger)
 
 
+# Arama dizini satırı, ürünün product_catalog_index'teki rowid'iyle eşleşir. FTS'te product_key ile silmek 700 bin satırı
+# baştan sona tarar (canlıdaki eski tetikleyiciler böyleydi: kayıt başına ~0,7 sn). IF NOT EXISTS eskisini değiştirmez;
+# değişim: arama_dizini_temizle.py --tetikleyici (22 Ara 2026).
+FTS_TETIKLEYICILERI = {
+    "trg_catidx_fts_ai": """CREATE TRIGGER IF NOT EXISTS trg_catidx_fts_ai
+        AFTER INSERT ON product_catalog_index
+        WHEN new.offer_count >= 1
+        BEGIN
+            DELETE FROM product_search_fts WHERE rowid = new.rowid;
+            INSERT INTO product_search_fts(rowid, product_key, search_norm)
+            VALUES (new.rowid, new.product_key, new.search_norm);
+        END""",
+    "trg_catidx_fts_au": """CREATE TRIGGER IF NOT EXISTS trg_catidx_fts_au
+        AFTER UPDATE OF search_norm, offer_count ON product_catalog_index
+        WHEN old.search_norm IS NOT new.search_norm OR (old.offer_count >= 1) IS NOT (new.offer_count >= 1)
+        BEGIN
+            DELETE FROM product_search_fts WHERE rowid = old.rowid;
+            INSERT INTO product_search_fts(rowid, product_key, search_norm)
+            SELECT new.rowid, new.product_key, new.search_norm WHERE new.offer_count >= 1;
+        END""",
+    "trg_catidx_fts_ad": """CREATE TRIGGER IF NOT EXISTS trg_catidx_fts_ad
+        AFTER DELETE ON product_catalog_index
+        BEGIN
+            DELETE FROM product_search_fts WHERE rowid = old.rowid;
+        END""",
+}
+
+
 class PriceMemoryDB:
     def __init__(self, db_path: str | Path = ":memory:"):
         self.db_path = str(db_path)
@@ -220,31 +248,10 @@ class PriceMemoryDB:
                 search_norm,
                 tokenize='unicode61'
             );
-
-            CREATE TRIGGER IF NOT EXISTS trg_catidx_fts_ai
-            AFTER INSERT ON product_catalog_index
-            WHEN new.offer_count >= 1
-            BEGIN
-                DELETE FROM product_search_fts WHERE rowid = new.rowid;
-                INSERT INTO product_search_fts(rowid, product_key, search_norm)
-                VALUES (new.rowid, new.product_key, new.search_norm);
-            END;
-
-            CREATE TRIGGER IF NOT EXISTS trg_catidx_fts_au
-            AFTER UPDATE OF search_norm, offer_count ON product_catalog_index
-            BEGIN
-                DELETE FROM product_search_fts WHERE rowid = old.rowid;
-                INSERT INTO product_search_fts(rowid, product_key, search_norm)
-                SELECT new.rowid, new.product_key, new.search_norm WHERE new.offer_count >= 1;
-            END;
-
-            CREATE TRIGGER IF NOT EXISTS trg_catidx_fts_ad
-            AFTER DELETE ON product_catalog_index
-            BEGIN
-                DELETE FROM product_search_fts WHERE rowid = old.rowid;
-            END;
             """
         )
+        for sql in FTS_TETIKLEYICILERI.values():
+            self.conn.execute(sql)
         cols = {
             r["name"]
             for r in self.conn.execute("PRAGMA table_info(canonical_products)").fetchall()

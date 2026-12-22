@@ -176,3 +176,31 @@ def test_arama_dizini_onarimi(db):
     for k, w in (("a1", "utu"), ("a2", "supurge"), ("a3", "kettle"), ("a4", "blender")):
         assert [r[0] for r in db.conn.execute(
             "SELECT product_key FROM product_search_fts WHERE product_search_fts MATCH ?", (w + "*",))] == [k]
+
+
+def test_eski_tetikleyiciler_degisir(db):
+    import arama_dizini_temizle as t
+    c = db.conn
+    for ad in ("ai", "au", "ad"):
+        c.execute(f"DROP TRIGGER trg_catidx_fts_{ad}")
+    # canlıdaki eski biçim: product_key ile siler, kendi rowid'ini verir
+    c.execute("""CREATE TRIGGER trg_catidx_fts_ai AFTER INSERT ON product_catalog_index BEGIN
+        DELETE FROM product_search_fts WHERE product_key = new.product_key;
+        INSERT INTO product_search_fts(product_key, search_norm) VALUES (new.product_key, new.search_norm); END""")
+    c.execute("INSERT INTO product_search_fts(rowid, product_key, search_norm) VALUES (50, 'yok', 'eski urun')")
+    for k, ad in (("a1", "Ütü"), ("a2", "Kettle")):
+        ekle(db, k, "Philips", ad, 1000, "dr")
+    db.rebuild_catalog_index()
+    assert t.durum(db)["uyumsuz"] > 0
+    assert t.tetikleyicileri_degistir(db) > 0
+    assert t.durum(db)["uyumsuz"] == 0 and t.durum(db)["aramada_olmayan_urun"] == 0
+    assert not [r for r in c.execute("SELECT sql FROM sqlite_master WHERE type='trigger' AND name LIKE 'trg_catidx%'")
+                if "product_key =" in r[0]]
+    ekle(db, "a3", "Philips", "Blender", 1000, "dr")
+    db.rebuild_catalog_index(["a1", "a3"])
+    c.execute("UPDATE product_catalog_index SET search_norm = 'philips tost makinesi' WHERE product_key = 'a2'")
+    c.execute("DELETE FROM product_catalog_index WHERE product_key = 'a1'")
+    c.commit()
+    ara = lambda w: [r[0] for r in c.execute("SELECT product_key FROM product_search_fts WHERE product_search_fts MATCH ?", (w,))]
+    assert (ara("utu*"), ara("kettle"), ara("tost"), ara("blender")) == ([], [], ["a2"], ["a3"])
+    assert t.durum(db)["uyumsuz"] == 0
