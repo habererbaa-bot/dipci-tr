@@ -41,7 +41,8 @@ def ilgi(metin: str, sorgu: str) -> int:
         puan += 15
     # Kısa ad = ana ürün, uzun ad = aksesuar/uyumluluk listesi
     puan += max(0.0, 20.0 - max(0, len(metin_k) - len(sorgu_k)) * 1.2)
-    if not any(rx.search(m) and not re.search(r"(?<![a-z0-9])" + re.escape(k), s) for k, rx in _AKSESUAR_RE):
+    # Sorgunun kendisi aksesuar ise ("iphone 15 kılıf") aksesuarlar geriye atılmaz
+    if any(rx.search(s) for _, rx in _AKSESUAR_RE) or not any(rx.search(m) for _, rx in _AKSESUAR_RE):
         puan += 15
     else:
         puan -= 40
