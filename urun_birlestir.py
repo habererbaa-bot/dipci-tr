@@ -34,7 +34,7 @@ RENK = {"siyah", "beyaz", "kirmizi", "mavi", "yesil", "sari", "pembe", "mor", "g
         "fusya", "fuchsia", "eflatun", "petrol", "indigo", "leylak", "somon", "mercan", "hardal", "kiremit", "camel", "taba", "kum",
         "seffaf", "transparan", "renkli", "platin", "krom", "purple", "yellow", "orange", "navy", "cream", "graphite", "grafit",
         "ceviz", "mese", "sonoma", "wenge", "venge", "pudra", "nude", "kemik", "seftali", "zumrut", "visne"}
-OLCU = re.compile(r"(\d+(?:[.,]\d+)?)\s*(gb|tb|ml|cl|lt|l|litre|gr|g|kg|mah|w|watt|cm|mm|m|inc|inch|hz|v|parca|yikama|beden|numara|no|'?l[iu]|adet|rulo|kapsul|paket|x)(?![a-z])")
+OLCU = re.compile(r"(\d+(?:[.,]\d+)?)\s*(gb|tb|ml|cl|lt|l|litre|gr|g|kg|mah|w|watt|cm|mm|m|inc|inch|hz|v|parca|yikama|beden|numara|no|'?l[iu]|adet|rulo|kapsul|paket|btu|kat|katli|kw|k|x)(?![a-z])")
 OLCU_KOD = re.compile(r"^\d+(?:gb|tb|ml|cl|lt|l|gr|g|kg|mah|w|cm|mm|m|inc|hz|v|k|li|lu|parca|x\d*|in1|btu|mp|rpm|bar|yas|ay)$|^\d+x\d+(?:x\d+)?(?:cm|mm)?$|^(?:ip|usb|cat|hdmi|ddr|wifi|rtx|gtx|core|ryzen|ps)\d+\w?$")
 
 
@@ -82,7 +82,7 @@ def _imza(marka: str, ad: str):
                      for s, b in OLCU.findall(ad))
     return (frozenset(k & RENK), olcu, any(rx.search(ad) for _, rx in _AKSESUAR_RE), variant_signature(ad),
             frozenset(k & {"pro", "plus", "max", "ultra", "mini", "lite", "slim", "se", "fe", "air", "yenilenmis", "outlet", "teshir",
-                           "montaj", "windows", "win11", "win10", "w11p", "hediye", "hediyeli", "set", "seti"}), "+" in ad)
+                           "montaj", "windows", "win11", "win10", "w11p", "hediye", "hediyeli", "set", "seti", "low", "mid", "high"}), "+" in ad)
 
 
 def adaylar(db: PriceMemoryDB) -> list:
@@ -126,6 +126,9 @@ def adaylar(db: PriceMemoryDB) -> list:
                         continue  # setler: aynı kodu içeren farklı takımlar olabiliyor
                     aa, ab = (set(re.findall(r"(?<![a-z0-9-])\d+-\d+", u[7])) for u in (ana, d))
                     if aa and ab and aa != ab:  # 11-42t / 11-46t
+                        continue
+                    sa, sb = (set(re.findall(r"(?<![a-z0-9])\d+(?:[.,]\d+)?(?![a-z0-9])", u[7])) for u in (ana, d))
+                    if sa - sb and sb - sa:  # iki adda da ötekinde olmayan sayı var: "W 35 ... 12000" / "W 53 ... 18000"
                         continue
                     ma, mb = (set(re.findall(r"[a-z]+", u[7])) & MALZEME for u in (ana, d))
                     if ma and mb and ma != mb:

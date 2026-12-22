@@ -27,18 +27,25 @@ def eski_kalanlar(db: PriceMemoryDB, gun: int) -> list:
 
 
 def calis(db: PriceMemoryDB, gun: int = 7, sure: float = 900) -> dict:
-    t0 = time.time()
+    t = time.time()
     anahtarlar = eski_kalanlar(db, gun)
-    n = 0
+    sorgu, kilit, yazma, n = time.time() - t, 0.0, 0.0, 0
+    print(f"eski kalan {len(anahtarlar)}, sorgu {sorgu:.0f} sn", flush=True)
+    t0 = time.time()  # süre sınırı sorgudan sonra başlar
     for i in range(0, len(anahtarlar), 200):
         if time.time() - t0 > sure:
             break
+        t = time.time()
         with sirada():
+            kilit += time.time() - t
+            t = time.time()
             n += db.rebuild_catalog_index(anahtarlar[i:i + 200])
+            yazma += time.time() - t
         time.sleep(0.5)  # kilit bekleyen toplayıcılar araya girsin
-        if i and i % 5000 == 0:
-            print(f"{i}/{len(anahtarlar)} {time.time() - t0:.0f} sn", flush=True)
-    return {"eski_kalan": len(anahtarlar), "yenilenen": n, "sure_sn": round(time.time() - t0, 1)}
+        if i % 5000 == 0:
+            print(f"{n}/{len(anahtarlar)} kilit {kilit:.0f} sn, yenileme {yazma:.0f} sn", flush=True)
+    return {"eski_kalan": len(anahtarlar), "yenilenen": n, "sorgu_sn": round(sorgu, 1), "kilit_sn": round(kilit, 1),
+            "yenileme_sn": round(yazma, 1)}
 
 
 if __name__ == "__main__":
