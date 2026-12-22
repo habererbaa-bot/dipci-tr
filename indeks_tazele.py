@@ -15,6 +15,7 @@ from memory_db import PriceMemoryDB
 from yazici_kilidi import sirada
 
 DB = os.getenv("DIPCI_DB_PATH", str(Path(__file__).resolve().parent / "data" / "dipci_platform.db"))
+TUR = 45  # sn
 
 
 def eski_kalanlar(db: PriceMemoryDB, gun: int) -> list:
@@ -32,18 +33,18 @@ def calis(db: PriceMemoryDB, gun: int = 7, sure: float = 900) -> dict:
     sorgu, kilit, yazma, n = time.time() - t, 0.0, 0.0, 0
     print(f"eski kalan {len(anahtarlar)}, sorgu {sorgu:.0f} sn", flush=True)
     t0 = time.time()  # süre sınırı sorgudan sonra başlar
-    for i in range(0, len(anahtarlar), 200):
-        if time.time() - t0 > sure:
-            break
+    i = 0
+    while i < len(anahtarlar) and time.time() - t0 < sure:
         t = time.time()
-        with sirada():
+        with sirada():  # sıra beklemek dakikalar sürebiliyor: her sırada en çok TUR sn çalış, sonra başkalarına bırak
             kilit += time.time() - t
             t = time.time()
-            n += db.rebuild_catalog_index(anahtarlar[i:i + 200])
+            while i < len(anahtarlar) and time.time() - t < TUR:
+                n += db.rebuild_catalog_index(anahtarlar[i:i + 200])
+                i += 200
             yazma += time.time() - t
-        time.sleep(0.5)  # kilit bekleyen toplayıcılar araya girsin
-        if i % 5000 == 0:
-            print(f"{n}/{len(anahtarlar)} kilit {kilit:.0f} sn, yenileme {yazma:.0f} sn", flush=True)
+        print(f"{n}/{len(anahtarlar)} kilit {kilit:.0f} sn, yenileme {yazma:.0f} sn", flush=True)
+        time.sleep(1)
     return {"eski_kalan": len(anahtarlar), "yenilenen": n, "sorgu_sn": round(sorgu, 1), "kilit_sn": round(kilit, 1),
             "yenileme_sn": round(yazma, 1)}
 

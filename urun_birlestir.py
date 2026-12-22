@@ -160,12 +160,12 @@ def uygula(db: PriceMemoryDB, ciftler: list) -> int:
         eski TEXT PRIMARY KEY, yeni TEXT NOT NULL, zaman TEXT NOT NULL, urun_json TEXT NOT NULL, satirlar_json TEXT NOT NULL)""")
     c.commit()
     tablolar, n = _tablolar(c), 0
-    for i in range(0, len(ciftler), 50):
-        with sirada():  # ortak yazma kilidi yalnız bu 50'lik parça boyunca
+    for i in range(0, len(ciftler), 200):
+        with sirada():  # ortak yazma kilidi yalnız bu 200'lük parça boyunca
             hedef = set()
             try:
                 c.execute("BEGIN IMMEDIATE")
-                for _, ana, d in ciftler[i:i + 50]:
+                for _, ana, d in ciftler[i:i + 200]:
                     urun = c.execute("SELECT * FROM canonical_products WHERE product_key = ?", (d[0],)).fetchone()
                     if not urun or not c.execute("SELECT 1 FROM canonical_products WHERE product_key = ?", (ana[0],)).fetchone():
                         continue

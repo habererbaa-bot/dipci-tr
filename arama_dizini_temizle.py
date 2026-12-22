@@ -31,15 +31,19 @@ def uyumsuzlar(db) -> list:
 
 
 def onar(db, idler: list, parca: int = 5000) -> int:
-    for i in range(0, len(idler), parca):
-        p = [(x,) for x in idler[i:i + parca]]
-        with sirada():
-            db.conn.executemany("DELETE FROM product_search_fts WHERE rowid = ?", p)  # sil + yaz tek işlem
-            db.conn.executemany(
-                "INSERT INTO product_search_fts(rowid, product_key, search_norm) "
-                f"SELECT i.rowid, i.product_key, i.search_norm FROM product_catalog_index i WHERE i.rowid = ? AND {_VAR}", p)
-            db.conn.commit()
-        time.sleep(0.2)
+    i = 0
+    while i < len(idler):
+        with sirada():  # her sırada en çok 45 sn; 5000'lik parçalar ayrı işlem
+            t = time.time()
+            while i < len(idler) and time.time() - t < 45:
+                p = [(x,) for x in idler[i:i + parca]]
+                db.conn.executemany("DELETE FROM product_search_fts WHERE rowid = ?", p)  # sil + yaz tek işlem
+                db.conn.executemany(
+                    "INSERT INTO product_search_fts(rowid, product_key, search_norm) "
+                    f"SELECT i.rowid, i.product_key, i.search_norm FROM product_catalog_index i WHERE i.rowid = ? AND {_VAR}", p)
+                db.conn.commit()
+                i += parca
+        time.sleep(0.5)
     return len(idler)
 
 
