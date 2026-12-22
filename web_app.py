@@ -1332,6 +1332,8 @@ def list_products(
         and max_price <= 0
     )
 
+    is_search_plain = (bool(q_tokens) and use_fts and sort == "ihtiyac" and not brand_clean and not store_clean
+                       and not only_drops and min_stores < 2 and min_price <= 0 and max_price <= 0 and not category)
     cat_counts_cached, global_stats_cached = _genel_sayilar()
     where_sql, where_params = _build_where(True)
     if is_simple_browse:
@@ -1381,8 +1383,8 @@ def list_products(
         order_sql = ("dipci_kademe(search_norm, ?) DESC, MIN(offer_count, 3) DESC, dipci_ilgi(search_norm, ?) DESC, "
                      "offer_count DESC, best_pack_price DESC")
         order_params = [q_norm, q_norm]
-        if total_matching > 3000 and offset + safe_limit <= 1000:
-            # Çok geniş arama ("tablo"): yalnız çok mağazalılar + metin eşleşmesi en iyi 2.000 ürün puanlanır
+        if 3000 < total_matching <= 20000 and offset + safe_limit <= 1000:
+            # Geniş arama: yalnız çok mağazalılar + metin eşleşmesi en iyi 2.000 ürün puanlanır (20 binden genişte eski sıralama hızlı)
             where_sql += (" AND (offer_count >= 2 OR product_key IN (SELECT product_key FROM product_search_fts "
                           "WHERE product_search_fts MATCH ? ORDER BY rank LIMIT 2000))")
             where_params = where_params + [fts_match]
@@ -1439,6 +1441,12 @@ def list_products(
                 """,
                 where_params + order_params + [safe_limit, offset],
             ).fetchall()
+
+    # Yalnız aksesuar çıktıysa ("iphone 15" -> kılıf) ürünün kendisi mağazalarda arka planda aranır
+    if (q_raw and page_rows and offset == 0 and not araniyor and 3 <= len(q_raw) <= 120
+            and is_search_plain and _arama_siralama.kademe(page_rows[0]["search_norm"], q_norm) < 2):
+        araniyor = _kesif_baslat(q_raw, request)
+        yakin_sonuc = True
 
     # Dinamik marka, kategori ve gerçek indirim sayıları (SWR önbellekli)
     facet_where, facet_params = _build_where(False)

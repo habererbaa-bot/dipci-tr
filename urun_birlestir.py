@@ -45,13 +45,31 @@ def _kodlar(marka: str, ad: str) -> frozenset:
     return frozenset(ks)
 
 
+def _uyumlu(x, y, kod: bool) -> bool:
+    """İki imza aynı ürünü gösterebilir mi? Model kodu aynıysa renk/ölçünün bir tarafta yazılmamış olması kabul edilir."""
+    if x[2:] != y[2:]:
+        return False
+    if not kod:
+        return x == y
+    if x[0] and y[0] and x[0] != y[0]:
+        return False
+    a, b = defaultdict(set), defaultdict(set)
+    for o, d in ((x[1], a), (y[1], b)):
+        for s, birim in o:
+            d[birim].add(s)
+    if any(a[u] != b[u] for u in ("gb", "tb", "adet", "paket", "x")):  # kapasite ve adet her iki tarafta aynı yazmalı
+        return False
+    return all(a[u] == b[u] for u in set(a) & set(b) if a[u] and b[u])
+
+
 def _imza(marka: str, ad: str):
-    """Aynı ürün sayılmak için birebir aynı olması gerekenler."""
+    """Aynı ürün sayılmak için uyuşması gerekenler."""
     k = set(re.findall(r"[a-z]+", ad))
     olcu = frozenset((s.replace(",", "."), {"litre": "l", "lt": "l", "gr": "g", "watt": "w", "inch": "inc"}.get(b, b))
                      for s, b in OLCU.findall(ad))
     return (frozenset(k & RENK), olcu, any(rx.search(ad) for _, rx in _AKSESUAR_RE), variant_signature(ad),
-            frozenset(k & {"pro", "plus", "max", "ultra", "mini", "lite", "slim", "se", "fe", "air", "yenilenmis", "outlet", "teshir"}))
+            frozenset(k & {"pro", "plus", "max", "ultra", "mini", "lite", "slim", "se", "fe", "air", "yenilenmis", "outlet", "teshir",
+                           "montaj", "windows", "win11", "win10", "w11p", "hediye", "hediyeli", "set", "seti"}), "+" in ad)
 
 
 def adaylar(db: PriceMemoryDB) -> list:
@@ -88,7 +106,7 @@ def adaylar(db: PriceMemoryDB) -> list:
                 for d in uyeler[i:]:
                     if d[0] in tasinan or d[0] in hedefler or not 0.6 <= d[4] / fiyat <= 1.65:
                         continue
-                    if (mag & d[5]) or (varsayilan and not d[5]) or _imza(d[6], d[7]) != imza:
+                    if (mag & d[5]) or (varsayilan and not d[5]) or not _uyumlu(_imza(d[6], d[7]), imza, kural == "model"):
                         continue
                     if kural == "ad" and d[6] != ana[6] and not ({d[6], ana[6]} & GENEL_MARKA):
                         continue

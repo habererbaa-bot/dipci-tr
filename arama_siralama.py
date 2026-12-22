@@ -13,7 +13,7 @@ _AKSESUAR = (
     "sarj kablo", "kablo", "adaptor", "kordon", "kayis", "batarya", "yedek", "temizleme", "temizlik kiti", "tutucu",
     "aski", "sticker", "cikartma", "kagidi", "kagit", "tamir", "lens", "cam film", "nano", "hepa", "torba", "fircasi",
     "hazne", "izgara teli", "tel kafes", "aksesuar", "duzenleyici", "anahtarlik", "poset", "canta", "sogutucu fan",
-    "kitapcik", "case", "cover", "protector", "sleeve", "ekran", "stant", "sehpa", "kalem", "hortum", "solusyon", "oyunu", "telefon degil", "kapagi", "kumanda", "silikon", "icin", "ile uyum", "tablo", "poster", "maket", "kitap",
+    "kitapcik", "case", "cover", "protector", "sleeve", "ekran", "stant", "sehpa", "kalem", "hortum", "solusyon", "oyunu", "telefon degil", "telefon koruma", "sim teps", "cerceve aparat", "hayalet", "kapagi", "kumanda", "silikon", "icin", "ile uyum", "tablo", "poster", "maket", "kitap",
 )
 # "kablosuz", "torbasız", "kapaklı", "standart", "filtre kahve" aksesuar değildir
 _AKSESUAR_RE = [(k, re.compile(r"(?<![a-z0-9])" + re.escape(k) + r"(?!l[iu]|s[iu]z|ar[td]| kahve)")) for k in _AKSESUAR]

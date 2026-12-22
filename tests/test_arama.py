@@ -69,3 +69,19 @@ def test_sonucsuz_arama_bekletmez(monkeypatch):
     assert d["araniyor"] and d["yakin_sonuc"]
     assert d["items"][0]["family_name"] == "iPhone 15 128 GB"
     bitti.set()
+
+
+def test_yalniz_aksesuar_cikarsa_urun_aranir(monkeypatch):
+    istenen = []
+    monkeypatch.setattr(w.auto_catalog, "discover_and_persist_query", lambda query="", detected_gtin="": istenen.append(query))
+    w.db.register_product("t1", "Plm", "Galaxy S99 Uyumlu Kılıf", "teknoloji_beyaz_esya", "adet", 1.0)
+    w.db.conn.execute("""INSERT INTO price_snapshots(product_key, platform, seller_name, title, url, captured_at, sale_price,
+        effective_pack_price, effective_unit_price, net_amount) VALUES ('t1','dr','dr','x','https://ornek.com',?,9,9,9,1)""",
+                      (datetime.now().isoformat(),))
+    w.db.conn.commit()
+    w.db.rebuild_catalog_index(["t1"])
+    d = ara("galaxy s99")
+    assert d["araniyor"] and d["yakin_sonuc"] and len(d["items"]) == 1
+    assert not ara("galaxy s99 kılıf")["araniyor"] and not ara("dyson v15")["araniyor"]
+    time.sleep(0.2)
+    assert istenen == ["galaxy s99"]

@@ -42,7 +42,10 @@ def test_birlesmesi_gerekenler(db):
     ekle(db, "b2", "Lego", "10374 Pembe Güller", 2400, "trendyol")
     ekle(db, "c1", "Dyson", "Airwrap Origin Saç Şekillendirici", 18000, "dr")
     ekle(db, "c2", "Popüler", "Dyson Saç Şekillendirici Airwrap Origin", 18500, "default")
-    assert {frozenset(x) for x in ciftler(db)} == {frozenset(x) for x in (("a1", "a2"), ("b1", "b2"), ("c1", "c2"))}
+    ekle(db, "d1", "Kiwi", "KEP-6810 Epilasyon Aleti", 546, "default")
+    ekle(db, "d2", "Kiwi", "Kep-6810 Şarjlı Epilasyon Cihazı Beyaz 20 W", 615, "koctas")
+    assert {frozenset(x) for x in ciftler(db)} == {
+        frozenset(x) for x in (("a1", "a2"), ("b1", "b2"), ("c1", "c2"), ("d1", "d2"))}
 
 
 def test_ayri_kalmasi_gerekenler(db):
@@ -54,6 +57,10 @@ def test_ayri_kalmasi_gerekenler(db):
         ("Vestel", "CMI9712 Çamaşır Makinesi", "CMI9712 Makine", 20000, 20500, "dr", "dr"),                                      # aynı mağaza
         ("Sony", "WH1000XM5 Kulaklık", "WH1000XM4 Kulaklık", 9000, 8000, "dr", "default"),                                       # model
         ("Can Yayınları", "Suç ve Ceza Ciltli Özel Baskı", "Suç ve Ceza Ciltli Özel Baskı 2 li", 300, 320, "dr", "default"),      # adet
+        ("Dell", "Tower QVT1260 i7 16GB Ubuntu", "Tower QVT1260 i7 16GB Windows 11 Pro", 59999, 77229, "koctas", "default"),      # işletim sistemi
+        ("Daikin", "ATXF50F Sensira Klima", "ATXF50F Sensira Klima Montaj Dahil", 53475, 73921, "koctas", "default"),            # montaj
+        ("Powertec", "TR901 Fön Makinesi", "TR-901 Fön Makinesi + Vigo", 1089, 1149, "koctas", "default"),                       # yanında ürün
+        ("Samsung", "SM-S931B Telefon 128 GB", "SM-S931B Telefon", 40000, 42000, "dr", "default"),                               # kapasite belirsiz
     ]):
         ekle(db, f"x{i}", marka, x, fx, mx)
         ekle(db, f"y{i}", marka, y, fy, my)
