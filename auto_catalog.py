@@ -50,7 +50,7 @@ from live_sync import (
     ping_indexnow,
 )
 from memory_db import PriceMemoryDB
-from variant_guard import is_same_variant
+from variant_guard import ayni_model, is_same_variant, teklif_uyumlu
 from scanner import compute_ean13_with_check
 
 
@@ -956,7 +956,8 @@ class AutoCatalogEngine:
                 if not r_tokens:
                     continue
                 overlap = len(fam_tokens & r_tokens)
-                if overlap >= max(2, min(len(fam_tokens), len(r_tokens))) and is_same_variant(family_name, r["family_name"]):
+                if overlap >= max(2, min(len(fam_tokens), len(r_tokens))) and is_same_variant(family_name, r["family_name"]) \
+                        and ayni_model(family_name, r["family_name"]):
                     ref_a = float(r["reference_net_amount"] or 1.0)
                     if r["base_unit"] == base_unit and ref_a > 0 and net_amount > 0:
                         ratio = net_amount / ref_a
@@ -1013,6 +1014,7 @@ class AutoCatalogEngine:
             if float(o.get("price") or 0) > 1.0
             # Başlığı farklı varyant olan mağaza teklifini (ör. laktozsuz, %0,5 yağlı, zero) bu ürüne yazma
             and is_same_variant(raw_title, str(o.get("title") or raw_title))
+            and teklif_uyumlu(f"{raw_brand} {raw_title}", str(o.get("title") or raw_title))
         ]
         if not valid_offers:
             return None

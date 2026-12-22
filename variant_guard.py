@@ -93,6 +93,64 @@ def is_same_variant(reference_text: str, candidate_text: str) -> bool:
     return variant_signature(reference_text) == variant_signature(candidate_text)
 
 
+# ---- Model kimliği (22 Ara 2026): "iPhone 15" teklifleri "iPhone 16" ürününe, M4 olan M2 olana yazılıyordu ----
+_OLCU_SIL = re.compile(
+    r"%\s*\d+|\bspf\s*\d+\s*\+?|\b(?:19|20)\d\d\b|\b\d+(?:[.,]\d+)?\s*[x*]\s*\d+(?:[.,]\d+)?(?:\s*[x*]\s*\d+(?:[.,]\d+)?)?\b"
+    r"|\b\d+(?:[.,]\d+)?\s*(?:'\s*)?(?:gb|tb|mb|ssd|ram|hdd|ml|cl|lt|l|litre|gr|g|kg|mah|w|watt|kw|cm|mm|m|m2|inc|inch|\"|hz|v|volt|k|mp|"
+    r"btu\w*|bar|rpm|devir|fps|yas|ay|in1|l[iu]\w*|adet|rulo|yikama|kapsul|tablet|yaprak|paket|parca|kisilik|program\w*|kademe\w*|"
+    r"kat\w*|dilim\w*|faktor|derece|dpi|nit|saat|gun)(?![a-z0-9])")
+_NITELIK = {"pro", "plus", "max", "ultra", "mini", "lite", "se", "fe", "air", "slim", "note"}
+_AILE = {"iphone", "galaxy", "redmi", "ipad", "macbook", "airpods", "pixel", "poco", "xiaomi", "oppo", "realme", "honor", "huawei",
+         "playstation", "xbox", "watch", "ps5", "ps4"}
+
+
+def model_kimligi(text: str):
+    """(model numaraları, kapasite, pro/plus/max gibi nitelikler, tüm kelimeler). Ölçü ve adetler model sayılmaz."""
+    t = _norm(text)
+    kapasite = frozenset(re.sub(r"\s+", "", x) for x in re.findall(r"\b\d+\s*(?:gb|tb)\b", t))
+    kelime = re.findall(r"[a-z0-9]+", _OLCU_SIL.sub(" ", t))
+    model = {k for k in kelime if any(c.isdigit() for c in k) and not (k.isdigit() and len(k) >= 8)}
+    for a, b in zip(kelime, kelime[1:]):  # "M 4" -> m4
+        if a.isalpha() and len(a) == 1 and b.isdigit():
+            model = (model - {b}) | {a + b}
+    for k in list(model):  # "iphone15" -> 15
+        m = re.fullmatch(r"([a-z]{2,})(\d+[a-z]?)", k)
+        if m and m.group(1) in _AILE | {"ps"}:
+            model = (model - {k}) | {m.group(2)}
+    return frozenset(model), kapasite, frozenset(set(kelime) & _NITELIK), frozenset(kelime)
+
+
+def ayni_model(a: str, b: str) -> bool:
+    """İki ürün ADI aynı modeli mi gösteriyor? Sıkı: emin olunmazsa ayrı ürün kalır."""
+    x, y = model_kimligi(a), model_kimligi(b)
+    return x[0] == y[0] and x[1] == y[1] and x[2] == y[2]
+
+
+def teklif_uyumlu(urun_adi: str, teklif_basligi: str) -> bool:
+    """Mağaza teklifi bu ürünün olabilir mi? Yalnız açık çelişkide reddeder."""
+    if not teklif_basligi:
+        return True
+    u, t = model_kimligi(urun_adi), model_kimligi(teklif_basligi)
+    if ("yenilenmis" in t[3]) != ("yenilenmis" in u[3]):
+        return False
+    if u[1] and t[1] and not (u[1] & t[1]):
+        return False
+    aile = bool(u[3] & _AILE)
+    if aile and t[2] != u[2]:
+        return False
+    if not u[0]:
+        return True
+    duz = "".join(re.findall(r"[a-z0-9]+", _norm(teklif_basligi)))
+    var = {k for k in u[0] if k in t[0] or (len(k) >= 4 and k in duz)}
+    if any(len(k) >= 5 for k in var):
+        return True
+    if not {k for k in u[3] if len(k) >= 3 and k.isalpha()} & t[3]:
+        return False  # tek ortak kelime bile yok (iPhone 16 altında dondurma)
+    if not t[0]:
+        return not aile
+    return var == u[0] if aile else bool(var)
+
+
 def purge_variant_mismatches(conn: sqlite3.Connection, product_keys: Optional[Iterable[str]] = None) -> list:
     """
     Ürünün kendi adıyla varyantı uyuşmayan mağaza fiyat kayıtlarını siler.

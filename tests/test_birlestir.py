@@ -60,6 +60,9 @@ def test_ayri_kalmasi_gerekenler(db):
         ("Dell", "Tower QVT1260 i7 16GB Ubuntu", "Tower QVT1260 i7 16GB Windows 11 Pro", 59999, 77229, "koctas", "default"),      # işletim sistemi
         ("Daikin", "ATXF50F Sensira Klima", "ATXF50F Sensira Klima Montaj Dahil", 53475, 73921, "koctas", "default"),            # montaj
         ("Powertec", "TR901 Fön Makinesi", "TR-901 Fön Makinesi + Vigo", 1089, 1149, "koctas", "default"),                       # yanında ürün
+        ("Bosch", "AdvancedShear 18V-10 Akülü Budama Makinesi", "GFP 18v-10 Akülü Gres Tabancası", 6587, 9639, "koctas", "default"),
+        ("Tontilika", "Çöl Temalı Ahşap Tablo Seti-30x42", "Doğa Temalı Ahşap Tablo Seti-30x42", 599, 599, "koctas", "trendyol"),
+        ("Orcamp", "Alüminyum El Tostu Out-1600", "Granit Kaplama El Tostu OUT-1600", 1091, 991, "koctas", "default"),
         ("Samsung", "SM-S931B Telefon 128 GB", "SM-S931B Telefon", 40000, 42000, "dr", "default"),                               # kapasite belirsiz
     ]):
         ekle(db, f"x{i}", marka, x, fx, mx)

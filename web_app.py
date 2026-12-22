@@ -1339,10 +1339,16 @@ def list_products(
     if is_simple_browse:
         total_matching = int(cat_counts_cached.get(category, 0) if category else (global_stats_cached.get("prod_cnt") or 0))
     else:
-        total_matching = db.conn.execute(
-            f"SELECT COUNT(*) AS c FROM product_catalog_index WHERE {where_sql}",
-            where_params,
-        ).fetchone()["c"]
+        total_matching = 0
+        if is_search_plain:  # çok geniş aramada ("tablo", 100 binden çok sonuç) yaklaşık sayı yeter
+            total_matching = db.conn.execute(
+                "SELECT COUNT(*) FROM product_search_fts WHERE product_search_fts MATCH ?", (fts_match,)).fetchone()[0]
+        if total_matching <= 20000:
+            total_matching = db.conn.execute(
+                f"SELECT COUNT(*) AS c FROM product_catalog_index WHERE {where_sql}",
+                where_params,
+            ).fetchone()["c"]
+    genis_arama = is_search_plain and total_matching > 20000
 
     # Katalogda olmayan ürün arandıysa mağazalarda keşif ARKA PLANDA yapılır; ziyaretçi 50+ sn beklemez (22 Ara 2026).
     # O sırada en yakın sonuçlar gösterilir, sayfa birkaç saniye sonra kendini yeniler.
@@ -1412,7 +1418,20 @@ def list_products(
             multi_params + [safe_limit, offset],
         ).fetchall()
 
-    if len(page_rows) < safe_limit and (offset == 0 or not page_rows):
+    if genis_arama:
+        # Önce çok mağazalılar (küçük dizin), kalanı sıralamadan akıtılır: 100 bin satır sıralamak 3-6 sn sürüyordu
+        kosul = " AND ".join("(' ' || search_norm) LIKE ?" for _ in fts_terms)
+        kp = [f"% {t}%" for t in fts_terms]
+        cok = db.conn.execute(
+            f"SELECT * FROM product_catalog_index WHERE offer_count >= 2 AND {kosul} "
+            "ORDER BY dipci_kademe(search_norm, ?) DESC, offer_count DESC, savings_pct DESC", kp + [q_norm]).fetchall()
+        page_rows = cok[offset:offset + safe_limit]
+        if len(page_rows) < safe_limit:
+            page_rows = page_rows + db.conn.execute(
+                "SELECT i.* FROM product_search_fts f CROSS JOIN product_catalog_index i ON i.product_key = f.product_key "
+                "WHERE f.product_search_fts MATCH ? AND i.offer_count = 1 LIMIT ? OFFSET ?",
+                (fts_match, safe_limit - len(page_rows), max(0, offset - len(cok)))).fetchall()
+    elif len(page_rows) < safe_limit and (offset == 0 or not page_rows):
         if page_rows:
             # Kategori az çok-mağazalı ürüne sahipse kalanı tekil mağazalardan tamamla
             seen_pks = {r["product_key"] for r in page_rows}
@@ -1470,6 +1489,10 @@ def list_products(
         c_cnts, g_st = _genel_sayilar()
         return (brands_list, c_cnts, g_st)
 
+    if genis_arama and _onbellek_bayat_al(_FACET_ONBELLEK, facet_anahtar) is None:
+        # Marka listesi arka planda hesaplansın, ilk arayan beklemesin
+        _onbellek_koy(_FACET_ONBELLEK, facet_anahtar, ([], cat_counts_cached, global_stats_cached))
+        _FACET_ONBELLEK[facet_anahtar] = (0, _FACET_ONBELLEK[facet_anahtar][1])
     brand_facets, cat_counts, global_stats = _onbellek_swr(_FACET_ONBELLEK, facet_anahtar, 600, _marka_facet_hesapla)
 
     items = []

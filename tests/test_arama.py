@@ -76,7 +76,7 @@ def test_yalniz_aksesuar_cikarsa_urun_aranir(monkeypatch):
     monkeypatch.setattr(w.auto_catalog, "discover_and_persist_query", lambda query="", detected_gtin="": istenen.append(query))
     w.db.register_product("t1", "Plm", "Galaxy S99 Uyumlu Kılıf", "teknoloji_beyaz_esya", "adet", 1.0)
     w.db.conn.execute("""INSERT INTO price_snapshots(product_key, platform, seller_name, title, url, captured_at, sale_price,
-        effective_pack_price, effective_unit_price, net_amount) VALUES ('t1','dr','dr','x','https://ornek.com',?,9,9,9,1)""",
+        effective_pack_price, effective_unit_price, net_amount) VALUES ('t1','dr','dr','Galaxy S99 Kılıf','https://ornek.com',?,9,9,9,1)""",
                       (datetime.now().isoformat(),))
     w.db.conn.commit()
     w.db.rebuild_catalog_index(["t1"])

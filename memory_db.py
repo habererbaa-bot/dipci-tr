@@ -13,6 +13,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
+from variant_guard import teklif_uyumlu
+
 
 @dataclass
 class HistoricalStats:
@@ -447,10 +449,11 @@ class PriceMemoryDB:
         since = (ref_now - timedelta(hours=window_hours)).isoformat()
 
         prod = self.conn.execute(
-            "SELECT base_unit FROM canonical_products WHERE product_key = ?",
+            "SELECT base_unit, brand, family_name FROM canonical_products WHERE product_key = ?",
             (product_key,),
         ).fetchone()
         base_unit = prod["base_unit"] if prod else "birim"
+        urun_adi = f"{prod['brand']} {prod['family_name']}" if prod else ""
 
         rows = self.conn.execute(
             """
@@ -522,6 +525,8 @@ class PriceMemoryDB:
                 energy_class=r["energy_class"],
             )
             for r in rows
+            # Başka modele ait teklif (iPhone 16 altında iPhone 13) gösterilmez; kayıt silinmez (22 Ara 2026)
+            if not urun_adi or teklif_uyumlu(urun_adi, r["title"])
         ]
 
     def find_private_label_alternative(
@@ -699,7 +704,7 @@ class PriceMemoryDB:
             ).fetchall()
             hist_rows = self.conn.execute(
                 f"""
-                SELECT product_key, effective_pack_price, effective_unit_price
+                SELECT product_key, effective_pack_price, effective_unit_price, title
                 FROM price_snapshots
                 WHERE product_key IN ({placeholders})
                   AND captured_at >= ?
@@ -734,7 +739,7 @@ class PriceMemoryDB:
             ).fetchall()
             hist_rows = self.conn.execute(
                 """
-                SELECT product_key, effective_pack_price, effective_unit_price
+                SELECT product_key, effective_pack_price, effective_unit_price, title
                 FROM price_snapshots
                 WHERE captured_at >= ?
                   AND captured_at <= ?
@@ -748,14 +753,27 @@ class PriceMemoryDB:
         for b in bc_rows:
             bc_map.setdefault(b["product_key"], []).append(b["gtin"])
 
+        adlar = {r["product_key"]: f"{r['brand']} {r['family_name']}" for r in prod_rows}
+        uyum: Dict[tuple, bool] = {}
+
+        def _uygun(pk: str, baslik: str) -> bool:
+            k = (pk, baslik)
+            if k not in uyum:
+                uyum[k] = pk not in adlar or teklif_uyumlu(adlar[pk], baslik)
+            return uyum[k]
+
         quotes_map: Dict[str, List[sqlite3.Row]] = {}
         for lr in latest_rows:
+            if not _uygun(lr["product_key"], lr["title"]):
+                continue
             quotes_map.setdefault(lr["product_key"], []).append(lr)
 
         hist_pack_map: Dict[str, List[float]] = {}
         hist_unit_map: Dict[str, List[float]] = {}
         for hr in hist_rows:
             pk = hr["product_key"]
+            if not _uygun(pk, hr["title"]):
+                continue
             hist_pack_map.setdefault(pk, []).append(float(hr["effective_pack_price"] or 0.0))
             hist_unit_map.setdefault(pk, []).append(float(hr["effective_unit_price"] or 0.0))
 

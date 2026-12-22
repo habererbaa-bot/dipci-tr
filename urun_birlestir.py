@@ -38,11 +38,20 @@ def _kodlar(marka: str, ad: str) -> frozenset:
     ks = set()
     for t in re.findall(r"[a-z0-9]+(?:[-/.][a-z0-9]+)*", ad):
         duz = re.sub(r"[^a-z0-9]", "", t)
+        # "18v-10", "seti-30x42" ölçüdür: kodun en az bir parçası ölçü olmayan gerçek bir numara olmalı
+        ps = re.findall(r"[a-z0-9]+", t)
+        if len(ps) > 1 and not any(re.search(r"\d", p) and not OLCU_KOD.match(p) and (
+                len(p) >= 4 or (len(p) == 3 and ps[0].isalpha() and len(ps[0]) <= 4)) for p in ps):
+            continue
         if len(duz) >= 5 and re.search(r"[a-z]", duz) and len(re.findall(r"\d", duz)) >= 2 and not OLCU_KOD.match(duz):
             ks.add(duz)
         elif marka == "lego" and re.fullmatch(r"\d{5}", duz):
             ks.add(duz)
     return frozenset(ks)
+
+
+MALZEME = {"granit", "aluminyum", "celik", "cam", "ahsap", "plastik", "dokum", "porselen", "bambu", "deri", "kumas"}
+OLCULU_KATEGORI = {"gida", "temizlik", "kisisel_bakim", "anne_bebek", "evcil_hayvan"}
 
 
 def _uyumlu(x, y, kod: bool) -> bool:
@@ -75,7 +84,7 @@ def _imza(marka: str, ad: str):
 def adaylar(db: PriceMemoryDB) -> list:
     a, b = defaultdict(list), defaultdict(list)
     for r in db.conn.execute(
-            """SELECT product_key, brand, family_name, offer_count, best_pack_price, platforms_csv, best_platform
+            """SELECT product_key, brand, family_name, offer_count, best_pack_price, platforms_csv, best_platform, category
                FROM product_catalog_index WHERE offer_count >= 1 AND best_pack_price > 1"""):
         marka = " ".join(re.findall(r"[a-z0-9]+", _norm(r[1])))
         ad = _norm(r[2])
@@ -87,7 +96,8 @@ def adaylar(db: PriceMemoryDB) -> list:
         kelime = set(re.findall(r"[a-z0-9]+", ad)) - DOLGU
         if marka not in GENEL_MARKA:
             kelime |= set(marka.split())
-        if len(kelime) >= 4:
+        # Gramajı/ml'si yazmayan market ürünü adla birleştirilmez (99 TL'lik un 1 kg mı 2 kg mı bilinmez)
+        if len(kelime) >= 4 and (r[7] not in OLCULU_KATEGORI or OLCU.search(ad)):
             b[frozenset(kelime)].append(u)
     ciftler, tasinan, hedefler = [], set(), set()
     for kural, gruplar in (("model", a), ("ad", b)):
@@ -107,6 +117,9 @@ def adaylar(db: PriceMemoryDB) -> list:
                     if d[0] in tasinan or d[0] in hedefler or not 0.6 <= d[4] / fiyat <= 1.65:
                         continue
                     if (mag & d[5]) or (varsayilan and not d[5]) or not _uyumlu(_imza(d[6], d[7]), imza, kural == "model"):
+                        continue
+                    ma, mb = (set(re.findall(r"[a-z]+", u[7])) & MALZEME for u in (ana, d))
+                    if ma and mb and ma != mb:
                         continue
                     if kural == "ad" and d[6] != ana[6] and not ({d[6], ana[6]} & GENEL_MARKA):
                         continue
