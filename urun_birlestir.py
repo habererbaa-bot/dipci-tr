@@ -7,7 +7,7 @@ Yalnız şu iki durumda birleştirir, diğer her şeyi ayrı bırakır:
 Her iki durumda da renk, kapasite/ölçü/adet, varyant ve aksesuar durumu aynı, fiyat yakın olmalı ve iki kayıtta
 ortak mağaza bulunmamalı (aynı mağaza iki ayrı ürün gösteriyorsa onlar zaten farklı ürünlerdir).
 
-Varsayılan DENEMEDİR, hiçbir şey yazmaz. --uygula ile yazar; eski kayıtlar birlestirme_gunlugu tablosunda saklanır
+--uygula yalnız `guvenli` gruba uygulanır. Varsayılan DENEMEDİR, hiçbir şey yazmaz. --uygula ile yazar; eski kayıtlar birlestirme_gunlugu tablosunda saklanır
 (--geri-al ile döner), eski ürün adresi yenisine yönlenir.
 """
 import argparse
@@ -31,12 +31,12 @@ GENEL_TUR = {"makinesi", "makina", "makinasi", "makine", "cihazi", "cihaz", "ale
 DOLGU = {"ve", "ile", "icin", "the", "adet", "urunu"}
 RENK = {"siyah", "beyaz", "kirmizi", "mavi", "yesil", "sari", "pembe", "mor", "gri", "turuncu", "lacivert", "kahverengi", "bej",
         "krem", "gumus", "altin", "gold", "silver", "black", "white", "blue", "red", "green", "pink", "grey", "gray", "antrasit",
-        "titanyum", "bordo", "lila", "ekru", "fume", "inox", "bronz", "rose", "haki", "turkuaz", "brown", "beige", "kahve", "vizon", "mint", "bakir", "murdum",
+        "titanyum", "bordo", "lila", "ekru", "fume", "inox", "bronz", "rose", "haki", "turkuaz", "brown", "beige", "kahve", "vizon", "mint", "bakir", "murdum", "lavanta",
         "fusya", "fuchsia", "eflatun", "petrol", "indigo", "leylak", "somon", "mercan", "hardal", "kiremit", "camel", "taba", "kum",
         "seffaf", "transparan", "renkli", "platin", "krom", "purple", "yellow", "orange", "navy", "cream", "graphite", "grafit",
         "ceviz", "mese", "sonoma", "wenge", "venge", "pudra", "nude", "kemik", "seftali", "zumrut", "visne"}
 OLCU = re.compile(r"(\d+(?:[.,]\d+)?)\s*(gb|tb|ml|cl|lt|l|litre|gr|g|kg|mah|w|watt|cm|mm|m|inc|inch|hz|v|parca|yikama|beden|numara|no|'?l[iu]|adet|rulo|kapsul|paket|btu|kat|katli|kw|k|x)(?![a-z])")
-OLCU_KOD = re.compile(r"^\d+(?:gb|tb|ml|cl|lt|l|gr|g|kg|mah|w|cm|mm|m|inc|hz|v|k|li|lu|parca|x\d*|in1|btu|mp|rpm|bar|yas|ay)$|^\d+x\d+(?:x\d+)?(?:cm|mm)?$|^(?:ip|usb|cat|hdmi|ddr|wifi|rtx|gtx|core|ryzen|ps)\d+\w?$")
+OLCU_KOD = re.compile(r"^\d+(?:gb|tb|ml|cl|lt|l|gr|g|kg|mah|w|cm|mm|m|inc|hz|v|k|li|lu|parca|x\d*|in1|btu|mp|rpm|bar|yas|ay)$|^\d+x\d+(?:x\d+)?(?:cm|mm)?$|^(?:ip|usb|cat|hdmi|ddr|wifi|rtx|gtx|core|ryzen|ps)\d+\w?$|^\d{3,4}p$")
 
 
 def _kodlar(marka: str, ad: str) -> frozenset:
@@ -95,7 +95,7 @@ def adaylar(db: PriceMemoryDB) -> list:
         marka = " ".join(re.findall(r"[a-z0-9]+", _norm(r[1])))
         ad = _norm(r[2])
         mag = frozenset(p for p in (r[5] or r[6] or "").split(",") if p and p != "default")
-        u = (r[0], r[1], r[2], r[3], float(r[4]), mag, marka, ad)
+        u = (r[0], r[1], r[2], r[3], float(r[4]), mag, marka, ad, r[7])
         kod = _kodlar(marka, ad) if marka not in GENEL_MARKA else None
         if kod:
             a[(marka, kod)].append(u)
@@ -153,6 +153,11 @@ def adaylar(db: PriceMemoryDB) -> list:
                     varsayilan = varsayilan or not d[5]
     # hedefi sonradan taşınan zincir kalmasın
     return [c for c in ciftler if c[1][0] not in tasinan]
+
+
+def guvenli(ciftler: list) -> list:
+    """Yalnız üretici stok kodu aynı olan giyim/ayakkabı ve Lego: elle bakılan 200 örnekte yanlış çıkmayan grup (22 Ara 2026)."""
+    return [c for c in ciftler if c[0] == "model" and (c[1][6] == "lego" or c[1][8] == c[2][8] == "giyim_aksesuar")]
 
 
 def _tablolar(conn) -> list:
@@ -230,6 +235,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--uygula", action="store_true")
     ap.add_argument("--geri-al", metavar="ZAMAN", help="bu zamandan (ISO) sonraki birleştirmeleri geri al")
+    ap.add_argument("--hepsi", action="store_true", help="yalnız deneme: güvenli grup dışını da göster")
     ap.add_argument("--en-fazla", type=int, default=0)
     ap.add_argument("--ornek", type=int, default=40)
     a = ap.parse_args()
@@ -243,7 +249,9 @@ if __name__ == "__main__":
         print("geri alınan:", geri_al(db, a.geri_al))
         raise SystemExit
     t0 = time.time()
-    c = adaylar(db)
+    if a.uygula and a.hepsi:
+        raise SystemExit("--uygula yalnız güvenli grupta çalışır")
+    c = adaylar(db) if a.hepsi else guvenli(adaylar(db))
     if a.en_fazla:
         c = c[:a.en_fazla]
     say = defaultdict(int)

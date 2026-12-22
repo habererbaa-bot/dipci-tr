@@ -126,6 +126,14 @@ def ayni_model(a: str, b: str) -> bool:
     return x[0] == y[0] and x[1] == y[1] and x[2] == y[2]
 
 
+def kesin_ayni(urun_adi: str, teklif_basligi: str) -> bool:
+    """teklif_uyumlu'dan sıkı: model aynı, ölçülerde de çelişki yok (44x44x243 / 60x44x163)."""
+    if not (teklif_basligi and teklif_uyumlu(urun_adi, teklif_basligi) and ayni_model(urun_adi, teklif_basligi)):
+        return False
+    x, y = ({k for k in re.findall(r"[a-z0-9]+", _norm(t)) if any(c.isdigit() for c in k)} for t in (urun_adi, teklif_basligi))
+    return not (x - y and y - x)
+
+
 def teklif_uyumlu(urun_adi: str, teklif_basligi: str) -> bool:
     """Mağaza teklifi bu ürünün olabilir mi? Yalnız açık çelişkide reddeder."""
     if not teklif_basligi:

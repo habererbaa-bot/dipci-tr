@@ -208,3 +208,29 @@ def test_eski_tetikleyiciler_degisir(db):
     ara = lambda w: [r[0] for r in c.execute("SELECT product_key FROM product_search_fts WHERE product_search_fts MATCH ?", (w,))]
     assert (ara("utu*"), ara("kettle"), ara("tost"), ara("blender")) == ([], [], ["a2"], ["a3"])
     assert t.durum(db)["uyumsuz"] == 0
+
+
+def test_guvenli_grup(db):
+    from urun_birlestir import adaylar, guvenli
+    for a, b, marka, x, y, kat in (("n1", "n2", "Nike", "Court Vision DH2987-100 Beyaz Ayakkabı", "Court Vision DH2987-100 Spor Ayakkabı", "giyim_aksesuar"),
+                                   ("k1", "k2", "Kiwi", "KEP-6810 Epilasyon Aleti", "Kep-6810 Epilasyon Cihazı", "teknoloji_beyaz_esya")):
+        ekle(db, a, marka, x, 1000, "dr")
+        ekle(db, b, marka, y, 1050, "koctas")
+        db.conn.execute("UPDATE canonical_products SET category = ? WHERE product_key IN (?, ?)", (kat, a, b))
+    db.rebuild_catalog_index()
+    c = adaylar(db)
+    assert len(c) == 2 and [{x[1][0], x[2][0]} for x in guvenli(c)] == [{"n1", "n2"}]
+
+
+def test_son_kayit_yanlissa_onceki_dogru_teklif_gorunur(db):
+    from datetime import datetime, timedelta
+    db.register_product("ip16", "Apple", "iPhone 16 128 GB", "teknoloji_beyaz_esya", "adet", 1.0)
+    for gun, ad, f in ((2, "Apple iPhone 16 128 GB Siyah", 69000), (1, "Apple iPhone 13 128 GB", 42000), (9, "Apple iPhone 16 128 GB", 60000)):
+        db.conn.execute("INSERT INTO price_snapshots(product_key,platform,seller_name,seller_type,seller_rating,title,url,captured_at,sale_price,"
+                        "effective_pack_price,effective_unit_price,net_amount,pack_tier) VALUES ('ip16','pttavm','PTT','OFFICIAL',9.5,?,'https://x.com',?,?,?,?,1,'SINGLE')",
+                        (ad, (datetime.now() - timedelta(days=gun)).isoformat(), f, f, f))
+    db.conn.commit()
+    db.rebuild_catalog_index(["ip16"])
+    r = db.conn.execute("SELECT offer_count, best_pack_price FROM product_catalog_index WHERE product_key = 'ip16'").fetchone()
+    assert tuple(r) == (1, 69000)
+    assert [q.effective_pack_price for q in db.get_latest_market_quotes("ip16")] == [69000]

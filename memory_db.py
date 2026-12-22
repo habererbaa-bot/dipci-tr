@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
-from variant_guard import teklif_uyumlu
+from variant_guard import kesin_ayni, teklif_uyumlu
 
 
 @dataclass
@@ -512,6 +512,15 @@ class PriceMemoryDB:
                 (product_key, product_key),
             ).fetchall()
 
+        if urun_adi:  # başka modele ait teklif (iPhone 16 altında iPhone 13) gösterilmez; kayıt silinmez (22 Ara 2026)
+            uygun = [r for r in rows if teklif_uyumlu(urun_adi, r["title"])]
+            if len(uygun) < len(rows):
+                var = {(r["platform"], r["seller_name"]) for r in uygun}
+                uygun += [r for r in self._onceki_dogru_teklifler({product_key: urun_adi}, ref_now)
+                          if (r["platform"], r["seller_name"]) not in var]
+                uygun.sort(key=lambda r: float(r["effective_unit_price"] or 0))
+            rows = uygun
+
         return [
             LiveMarketQuote(
                 platform=r["platform"],
@@ -532,9 +541,23 @@ class PriceMemoryDB:
                 energy_class=r["energy_class"],
             )
             for r in rows
-            # Başka modele ait teklif (iPhone 16 altında iPhone 13) gösterilmez; kayıt silinmez (22 Ara 2026)
-            if not urun_adi or teklif_uyumlu(urun_adi, r["title"])
         ]
+
+    def _onceki_dogru_teklifler(self, adlar: Dict[str, str], simdi: datetime) -> List[sqlite3.Row]:
+        """Mağazanın son kaydı başka ürüne aitse, son 7 gündeki en yeni doğru kaydı (ürün + mağaza + satıcı başına bir tane)."""
+        son, anahtarlar = [], list(adlar)
+        for i in range(0, len(anahtarlar), 400):
+            parca = anahtarlar[i:i + 400]
+            gorulen = set()
+            for r in self.conn.execute(
+                    f"""SELECT * FROM price_snapshots WHERE product_key IN ({",".join("?" * len(parca))}) AND captured_at >= ?
+                        AND seller_name NOT LIKE '%Referans%' AND url NOT LIKE 'https://dipci.tr%'
+                        ORDER BY captured_at DESC""", parca + [(simdi - timedelta(days=7)).isoformat()]):
+                k = (r["product_key"], r["platform"], r["seller_name"])
+                if k not in gorulen and kesin_ayni(adlar[r["product_key"]], r["title"]):
+                    gorulen.add(k)
+                    son.append(r)
+        return son
 
     def find_private_label_alternative(
         self,
@@ -770,10 +793,16 @@ class PriceMemoryDB:
             return uyum[k]
 
         quotes_map: Dict[str, List[sqlite3.Row]] = {}
+        elenen, var = set(), set()
         for lr in latest_rows:
             if not _uygun(lr["product_key"], lr["title"]):
+                elenen.add(lr["product_key"])
                 continue
             quotes_map.setdefault(lr["product_key"], []).append(lr)
+            var.add((lr["product_key"], lr["platform"], lr["seller_name"]))
+        for lr in self._onceki_dogru_teklifler({pk: adlar[pk] for pk in elenen}, now_dt):
+            if (lr["product_key"], lr["platform"], lr["seller_name"]) not in var:
+                quotes_map.setdefault(lr["product_key"], []).append(lr)
 
         hist_pack_map: Dict[str, List[float]] = {}
         hist_unit_map: Dict[str, List[float]] = {}
