@@ -67,6 +67,10 @@ def test_ayri_kalmasi_gerekenler(db):
         ("Altus", "ALA310HW ALA535HW Ankastre Set", "ALA310HW ALA535HW Beyaz Ankastre 3 Set", 24337, 25784, "koctas", "default"),
         ("Bosch", "Climate 2001 CL2001U W 35 E A++ 12000 BTU Inverter Klima", "Climate 2001 CL2001U W 53 E A++ 18000 BTU Inverter Klima", 23751, 30449, "koctas", "default"),
         ("Timberland", "TB0A41W7EDM1 Low Lace Up Bot", "TB0A41W7EDM1 Mid Lace Up Bot", 5000, 5200, "dr", "default"),
+        ("Fressi", "Fr-sm2503 Allegro Stand Mikser Kıyma Sucuk Aparatı", "Fr-sm2503 Allegro Stand Mikser Salata Dilimleme Aparatı", 1000, 900, "koctas", "default"),
+        ("Asus", "Prime B850-plus Wifi Ddr5 Am5 Atx", "TUF Gaming B850-PLUS Wi-Fi AM5 DDR5 ATX Anakart", 14159, 14499, "koctas", "default"),
+        ("İnfostar", "Lenovo Ideapad Yoga 530-14arr Batarya Pil", "Lenovo Ideapad Yoga 530-14arr Şarj Aleti", 999, 785, "dr", "koctas"),
+        ("Zilan", "Zln2816 Ceviz Kurabiye Yapma Makinesi", "Zln2816 Waffle Makinesi", 900, 950, "koctas", "default"),
         ("Singer", "Simple 3223r Dikiş ve Nakış Makinesi - Fuşya", "Simple 3223R Kırmızı Dikiş Makinesi", 7406, 7303, "koctas", "default"),
         ("Orcamp", "Alüminyum El Tostu Out-1600", "Granit Kaplama El Tostu OUT-1600", 1091, 991, "koctas", "default"),
         ("Samsung", "SM-S931B Telefon 128 GB", "SM-S931B Telefon", 40000, 42000, "dr", "default"),                               # kapasite belirsiz

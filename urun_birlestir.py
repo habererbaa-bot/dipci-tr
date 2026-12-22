@@ -27,6 +27,7 @@ from yazici_kilidi import sirada
 
 DB = os.getenv("DIPCI_DB_PATH", str(Path(__file__).resolve().parent / "data" / "dipci_platform.db"))
 GENEL_MARKA = {"", "populer", "diger", "adet", "markasiz", "genel", "ozel", "home"}
+GENEL_TUR = {"makinesi", "makina", "makinasi", "makine", "cihazi", "cihaz", "aleti", "alet", "urun", "model", "orijinal"}
 DOLGU = {"ve", "ile", "icin", "the", "adet", "urunu"}
 RENK = {"siyah", "beyaz", "kirmizi", "mavi", "yesil", "sari", "pembe", "mor", "gri", "turuncu", "lacivert", "kahverengi", "bej",
         "krem", "gumus", "altin", "gold", "silver", "black", "white", "blue", "red", "green", "pink", "grey", "gray", "antrasit",
@@ -82,7 +83,8 @@ def _imza(marka: str, ad: str):
                      for s, b in OLCU.findall(ad))
     return (frozenset(k & RENK), olcu, any(rx.search(ad) for _, rx in _AKSESUAR_RE), variant_signature(ad),
             frozenset(k & {"pro", "plus", "max", "ultra", "mini", "lite", "slim", "se", "fe", "air", "yenilenmis", "outlet", "teshir",
-                           "montaj", "windows", "win11", "win10", "w11p", "hediye", "hediyeli", "set", "seti", "low", "mid", "high"}), "+" in ad)
+                           "montaj", "windows", "win11", "win10", "w11p", "hediye", "hediyeli", "set", "seti", "low", "mid", "high",
+                           "prime", "tuf", "rog", "strix", "proart", "gaming"}), "+" in ad)
 
 
 def adaylar(db: PriceMemoryDB) -> list:
@@ -130,6 +132,15 @@ def adaylar(db: PriceMemoryDB) -> list:
                     sa, sb = (set(re.findall(r"(?<![a-z0-9])\d+(?:[.,]\d+)?(?![a-z0-9])", u[7])) for u in (ana, d))
                     if sa - sb and sb - sa:  # iki adda da ötekinde olmayan sayı var: "W 35 ... 12000" / "W 53 ... 18000"
                         continue
+                    if kural == "model" and ana[6] != "lego":
+                        # Aksesuarda kod, uyumlu olduğu cihazın kodudur (aynı kodlu batarya / adaptör, iki ayrı aparat)
+                        if any(rx.search(u[7]) for u in (ana, d) for _, rx in _AKSESUAR_RE) or any(
+                                re.search(r"(?<![a-z])(govde|pil(?!ates)|sarj(?!li)|adaptor)", u[7]) for u in (ana, d)):
+                            continue
+                        ka, kb = ({w[:5] for w in re.findall(r"[a-z]{3,}", re.sub(r"\S*\d\S*", " ", u[7])) if w not in GENEL_TUR} - DOLGU - RENK - set(u[6].split())
+                                  for u in (ana, d))
+                        if ka and kb and len(ka & kb) < 0.6 * min(len(ka), len(kb)):  # "ceviz kurabiye" / "waffle" makinesi
+                            continue
                     ma, mb = (set(re.findall(r"[a-z]+", u[7])) & MALZEME for u in (ana, d))
                     if ma and mb and ma != mb:
                         continue
