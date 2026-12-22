@@ -12,6 +12,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from yazici_kilidi import serbest
+
 DB = Path(__file__).resolve().parent / "data" / "dipci_platform.db"
 API = "https://api.marketfiyati.org.tr/api/v2/search"
 
@@ -45,11 +47,12 @@ def main(limit: int = 400):
         need = max(2, math.ceil(len(toks) * 0.6)) if len(toks) >= 2 else 1
         img = ""
         for q in (ad, " ".join(ad.split()[:4])):
-            try:
-                items = ara(q)
-            except Exception:
-                items = []
-            time.sleep(1.5)
+            with serbest():  # internet beklenirken yazma kilidi tutulmaz
+                try:
+                    items = ara(q)
+                except Exception:
+                    items = []
+                time.sleep(1.5)
             best = (0, "")
             for it in items:
                 u = str(it.get("imageUrl") or "").strip()

@@ -119,10 +119,25 @@ def test_eski_kalan_liste_satiri_yenilenir(db):
 def test_liste_yenileme_kilidi_parcalar_arasinda_birakir(db, tmp_path, monkeypatch):
     import fcntl
     import indeks_tazele as it
+    import yazici_kilidi as yk
     kilit = tmp_path / "k.lock"
     kilit.write_text("")
-    monkeypatch.setattr(it, "KILIT", str(kilit))
+    monkeypatch.setattr(yk, "KILIT", str(kilit))
     ekle(db, "a1", "Philips", "Ütü", 1000, "dr")
     with open(kilit) as f:
         monkeypatch.setattr(it.time, "sleep", lambda s: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB))  # serbest değilse hata
         assert calis(db)["yenilenen"] == 1
+
+
+def test_flock_ile_baslayan_is_indirirken_kilidi_birakir(tmp_path):
+    import os
+    import subprocess
+    k = tmp_path / "k.lock"
+    k.write_text("")
+    kod = ("import subprocess, sys; sys.path.insert(0, sys.argv[1]); import yazici_kilidi as y\n"
+           "dene = lambda: subprocess.run(['flock', '-n', y.KILIT, 'true']).returncode\n"
+           "a = dene()\nwith y.serbest():\n    b = dene()\nprint(a, b, dene())")
+    kok = str(Path(__file__).resolve().parent.parent)
+    r = subprocess.run(["flock", str(k), sys.executable, "-c", kod, kok], capture_output=True, text=True, timeout=30,
+                       env={**os.environ, "DIPCI_YAZICI_KILIDI": str(k)})
+    assert r.stdout.split() == ["1", "0", "1"], r.stderr

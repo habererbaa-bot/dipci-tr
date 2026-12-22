@@ -23,6 +23,7 @@ import ev_baglanti  # noqa: E402
 ev_baglanti.kur()
 from auto_catalog import AutoCatalogEngine, classify_category  # noqa: E402
 from memory_db import PriceMemoryDB  # noqa: E402
+from yazici_kilidi import serbest  # noqa: E402
 
 KOK = Path(__file__).resolve().parent
 DURUM = KOK / "data" / "akakce_katalog_durum.json"
@@ -128,7 +129,8 @@ def calis(istek: int, sayfa_sinir: int, bekle: float, sure: float = 960) -> dict
         adres = f"https://www.akakce.com/{kat['slug']}.html" if durum["sayfa"] == 1 else \
             f"https://www.akakce.com/{kat['slug']},{durum['sayfa']}.html"
         try:
-            s = getir(adres)
+            with serbest():  # internet beklenirken yazma kilidi tutulmaz
+                s = getir(adres)
         except urllib.error.HTTPError as e:
             print("akakce engelledi:", e.code, adres, flush=True)
             durum["engel_zamani"] = time.time()
@@ -169,7 +171,8 @@ def calis(istek: int, sayfa_sinir: int, bekle: float, sure: float = 960) -> dict
         else:
             durum = {"i": (durum["i"] + 1) % len(liste), "sayfa": 1, "engel_zamani": 0}
         DURUM.write_text(json.dumps(durum))
-        time.sleep(bekle)
+        with serbest():
+            time.sleep(bekle)
     toplam = db.conn.execute("SELECT COUNT(*) FROM canonical_products").fetchone()[0]
     return {"ok": not engel, "sayfa_okunan": yapilan, "urun_yazilan": eklenen, "katalog_toplam": toplam,
             "indeks": indeks, "sira": durum, "kategori_sayisi": len(liste), "sure_sn": round(time.time() - t0)}
