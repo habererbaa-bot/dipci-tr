@@ -114,3 +114,15 @@ def test_eski_kalan_liste_satiri_yenilenir(db):
     ekle(db, "a1", "Philips", "Ütü", 800, "dr", datetime.now() + timedelta(seconds=1))
     assert calis(db)["yenilenen"] == 1
     assert db.conn.execute("SELECT best_pack_price FROM product_catalog_index").fetchone()[0] == 800
+
+
+def test_liste_yenileme_kilidi_parcalar_arasinda_birakir(db, tmp_path, monkeypatch):
+    import fcntl
+    import indeks_tazele as it
+    kilit = tmp_path / "k.lock"
+    kilit.write_text("")
+    monkeypatch.setattr(it, "KILIT", str(kilit))
+    ekle(db, "a1", "Philips", "Ütü", 1000, "dr")
+    with open(kilit) as f:
+        monkeypatch.setattr(it.time, "sleep", lambda s: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB))  # serbest değilse hata
+        assert calis(db)["yenilenen"] == 1
