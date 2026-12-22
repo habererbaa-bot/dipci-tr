@@ -77,6 +77,8 @@ STATIC_DIR.mkdir(exist_ok=True)
 
 db = PriceMemoryDB(DB_PATH)
 import talep as _talep
+import arama_siralama as _arama_siralama
+_arama_siralama.kaydet(db.conn)  # aramada aranan ürün önce, aksesuarı sonra (22 Ara 2026)
 _talep.kaydet(db.conn)  # ana sayfa ihtiyaç sıralaması (Kemal, 17 Kas 2026)
 affiliate_builder = AffiliateLinkBuilder(AFFILIATE_CONFIG)
 audit_engine = MarketDedektifiAuditEngine(db)
@@ -1191,6 +1193,36 @@ def _onbellek_swr(depo: dict, anahtar, sure: float, uretici):
     return _onbellek_koy(depo, anahtar, uretici())
 
 
+_KESIF_HAVUZU = ThreadPoolExecutor(max_workers=2, thread_name_prefix="kesif")
+_KESIF_SURUYOR: set = set()
+_KESIF_KILIT = threading.Lock()
+
+
+def _kesif_baslat(sorgu: str, request: Request) -> bool:
+    """Katalogda olmayan ürünü arka planda mağazalarda arar. True: arama sürüyor (sayfa birazdan yeniden sorsun)."""
+    anahtar = _norm_search_tr(sorgu)
+    with _KESIF_KILIT:
+        if anahtar in _KESIF_SURUYOR:
+            return True
+        if len(_KESIF_SURUYOR) >= 20 or auto_catalog.kesif_yapildi_mi(sorgu) or not _discovery_allowed(request):
+            return False
+        _KESIF_SURUYOR.add(anahtar)
+
+    def _calis():
+        try:
+            gtin = sorgu if sorgu.isdigit() and len(sorgu) >= 8 else ""
+            if auto_catalog.discover_and_persist_query(query=sorgu, detected_gtin=gtin):
+                fast_radar.detect_and_publish_drops()
+        except Exception:
+            pass
+        finally:
+            with _KESIF_KILIT:
+                _KESIF_SURUYOR.discard(anahtar)
+
+    _KESIF_HAVUZU.submit(_calis)
+    return True
+
+
 @app.get("/api/products")
 def list_products(
     request: Request,
@@ -1305,23 +1337,26 @@ def list_products(
             where_params,
         ).fetchone()["c"]
 
-    # Katalogda henüz olmayan bir ürün arandıysa canlı mağazalardan keşfet ve kalıcı sayfa aç
-    if (
-        q_raw
-        and 3 <= len(q_raw) <= 120
-        # Canlı mağaza taraması yalnız katalogda hiç sonuç yoksa (her Enter'da taramak aramayı yavaşlatıyordu, 19 Kas 2026)
-        and (total_matching == 0 and not brand_clean and not store_clean)
-        and _discovery_allowed(request)
-    ):
-        gtin_arg = q_raw if q_raw.isdigit() and len(q_raw) >= 8 else ""
-        new_pkey = auto_catalog.discover_and_persist_query(query=q_raw, detected_gtin=gtin_arg)
-        if new_pkey:
-            fast_radar.detect_and_publish_drops()
-            where_sql, where_params = _build_where(True)
-            total_matching = db.conn.execute(
-                f"SELECT COUNT(*) AS c FROM product_catalog_index WHERE {where_sql}",
-                where_params,
-            ).fetchone()["c"]
+    # Katalogda olmayan ürün arandıysa mağazalarda keşif ARKA PLANDA yapılır; ziyaretçi 50+ sn beklemez (22 Ara 2026).
+    # O sırada en yakın sonuçlar gösterilir, sayfa birkaç saniye sonra kendini yeniler.
+    araniyor = False
+    yakin_sonuc = False
+    if q_raw and total_matching == 0 and not brand_clean and not store_clean:
+        if 3 <= len(q_raw) <= 120:
+            araniyor = _kesif_baslat(q_raw, request)
+        if use_fts and len(fts_terms) > 1:
+            for n in range(len(fts_terms) - 1, 0, -1):
+                aday = " ".join(f"{t}*" for t in fts_terms[:n])
+                if len(fts_terms[0]) < 3 and n == 1:
+                    break
+                fts_match = aday
+                where_sql, where_params = _build_where(True)
+                total_matching = db.conn.execute(
+                    f"SELECT COUNT(*) AS c FROM product_catalog_index WHERE {where_sql}", where_params
+                ).fetchone()["c"]
+                if total_matching:
+                    yakin_sonuc = True
+                    break
 
     order_map = {
         # Ana sayfa: çok alınan/aranan temel ihtiyaçlar önde, aynı gruptakiler 3 saatte bir yer değiştirir (Kemal, 17 Kas 2026)
@@ -1335,6 +1370,19 @@ def list_products(
         "score": "detective_score DESC, savings_pct DESC",
     }
     order_sql = order_map.get(sort, order_map["ihtiyac"])
+    order_params: list = []
+    if q_tokens and use_fts and (sort == "ihtiyac" or sort not in order_map):
+        # Aramada önce aranan ürünün kendisi, sonra aksesuarı (22 Ara 2026)
+        order_sql = ("dipci_kademe(search_norm, ?) DESC, MIN(offer_count, 3) DESC, dipci_ilgi(search_norm, ?) DESC, "
+                     "offer_count DESC, best_pack_price DESC")
+        order_params = [q_norm, q_norm]
+        if total_matching > 3000 and offset + safe_limit <= 1000:
+            # Çok geniş arama ("tablo"): yalnız çok mağazalılar + metin eşleşmesi en iyi 2.000 ürün puanlanır
+            where_sql += (" AND (offer_count >= 2 OR product_key IN (SELECT product_key FROM product_search_fts "
+                          "WHERE product_search_fts MATCH ? ORDER BY rank LIMIT 2000))")
+            where_params = where_params + [fts_match]
+        elif total_matching > 3000:
+            order_sql, order_params = order_map["ihtiyac"], []
 
     # Hızlı yol: ana sayfa ve kategori ilk sayfalarında 700K tekil satırı sıralamak yerine
     # doğrudan partial indeksli (offer_count >= 2) ~5.800 çok mağazalı üründen çek (<25 ms!)
@@ -1384,7 +1432,7 @@ def list_products(
                 ORDER BY {order_sql}
                 LIMIT ? OFFSET ?
                 """,
-                where_params + [safe_limit, offset],
+                where_params + order_params + [safe_limit, offset],
             ).fetchall()
 
     # Dinamik marka, kategori ve gerçek indirim sayıları (SWR önbellekli)
@@ -1416,6 +1464,8 @@ def list_products(
         items.append(_liste_ogesi(r))
     sonuc = {
         "items": items,
+        "araniyor": araniyor,
+        "yakin_sonuc": yakin_sonuc,
         "pagination": {
             "page": safe_page,
             "limit": safe_limit,
@@ -1435,7 +1485,7 @@ def list_products(
             "max_savings_pct": float(global_stats["max_sav"] or 0.0),
         },
     }
-    if onbellek_anahtar is not None and limit <= 300:  # dev listeler (tüm katalog) bellekte tutulmaz
+    if onbellek_anahtar is not None and limit <= 300 and not araniyor:  # dev listeler (tüm katalog) bellekte tutulmaz
         _onbellek_koy(_LISTE_ONBELLEK, onbellek_anahtar, sonuc)
     return sonuc
 

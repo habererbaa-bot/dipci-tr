@@ -1159,6 +1159,14 @@ class AutoCatalogEngine:
             pinfo["seo_url"] = f"/urun/{key_to_slug(pkey)}"
         return pkey
 
+    @staticmethod
+    def kesif_yapildi_mi(query: str) -> bool:
+        """Bu sorgu yakın zamanda mağazalarda arandı mı? (sonuçsuz aramayı tekrar tekrar başlatmamak için)"""
+        q_clean = re.sub(r"\s+", " ", (query or "").strip())
+        g_clean = q_clean if q_clean.isdigit() and len(q_clean) >= 8 else ""
+        kayit = _DISCOVERY_CACHE.get(f"{_norm_tr(q_clean)}|{g_clean}")
+        return bool(kayit and time.time() - kayit[0] < _DISCOVERY_TTL_SECONDS)
+
     def discover_and_persist_query(self, query: str = "", detected_gtin: str = "") -> Optional[str]:
         """
         Arama çubuğundan veya doğrudan `/urun/<slug>` / `/barkod/<gtin>` isteğinden gelen

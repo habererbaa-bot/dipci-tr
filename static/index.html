@@ -1191,6 +1191,18 @@
         });
       } else {
         appState.products = nextItems;
+        appState.yakinSonuc = !!(query && data.yakin_sonuc);
+        appState.magazadaAraniyor = !!(query && data.araniyor);
+        // Mağazalarda arka plan araması sürüyorsa birkaç kez kendiliğinden yenile (ziyaretçi beklemez)
+        clearTimeout(window._kesifZamanlayici);
+        if (query !== window._kesifSorgu) { window._kesifSorgu = query; window._kesifSayac = 0; }
+        if (appState.magazadaAraniyor && window._kesifSayac < 6) {
+          window._kesifSayac++;
+          window._kesifZamanlayici = setTimeout(async () => {
+            if (appState.view !== "vitrin" || appState.searchQuery !== query) return;
+            try { await loadProducts(query, category); renderCurrentView(); } catch (e) {}
+          }, 8000);
+        }
       }
 
       if (!query && !category && !appState.filterBrand && !appState.filterStore && !appState.filterOnlyDrops && appState.products.length > 0 && !append) {
@@ -2155,6 +2167,12 @@
         </section>
 
         ${radarStripHtml}
+
+        ${appState.searchQuery && (appState.yakinSonuc || appState.magazadaAraniyor) ? `
+          <div class="p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-600">
+            “${escapeHtml(appState.searchQuery)}” için tam eşleşme yok${sortedItems.length ? ", en yakın ürünler gösteriliyor" : ""}.${appState.magazadaAraniyor ? " Mağazalarda aranıyor, bulununca burada görünecek." : ""}
+          </div>
+        ` : ""}
 
         <!-- Ürün Listesi -->
         ${sortedItems.length === 0 ? `
