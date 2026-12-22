@@ -30,6 +30,7 @@ from lens_engine import DipciLensEngine, _extract_pack_info_from_text
 from live_sync import MARKET_API_URL, MARKET_META, _norm_tr, extract_direct_url_from_image
 from variant_guard import is_same_variant
 from memory_db import PriceMemoryDB
+from yazici_kilidi import serbest
 from price_alerts import PriceAlertService
 from seo_engine import CANONICAL_ORIGIN, CATEGORY_META, key_to_slug
 
@@ -167,7 +168,7 @@ class FastPriceRadar:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=7) as resp:
+            with serbest(self.db.conn), urllib.request.urlopen(req, timeout=7) as resp:
                 data = json.loads(resp.read().decode("utf-8", errors="replace"))
             items = data.get("content") or []
         except Exception:
@@ -280,8 +281,9 @@ class FastPriceRadar:
         pkey = prod_row["product_key"]
         q_str = f"{prod_row['brand']} {prod_row['family_name']}".strip()
         try:
-            time.sleep(0.3)
-            res = self.lens.analyze_and_compare(query_override=q_str)
+            with serbest(self.db.conn):
+                time.sleep(0.3)
+                res = self.lens.analyze_and_compare(query_override=q_str)
             offers = res.get("offers") or []
             if not res.get("ok") or not offers:
                 return False
@@ -366,8 +368,11 @@ class FastPriceRadar:
         updated = 0
         online_used = 0
         now_iso = datetime.now().isoformat()
+        t0 = time.time()
 
         for row in list(alert_rows) + list(vip_rows):
+            if time.time() - t0 > 6 * 60:  # bekçi 10 dk'da kesiyor: alarm ve indirim hesabına süre kalsın
+                break
             pk = row["product_key"]
             is_alert = int(row["priority"]) >= 100
             is_online_cat = row["category"] in UNITLESS_ITEM_CATEGORIES

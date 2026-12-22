@@ -4,7 +4,7 @@ ve internetten veri beklerken bile tutuyordu (görsel işi 34 dk, akakçe 16 dk:
 
   serbest(): blok boyunca kilidi bırakır (indirme, bekleme), çıkarken geri alır.
   sirada():  kilit miras alınmamışsa blok boyunca alır (elle çalıştırılan işler).
-Bloktan önce açık yazma işlemi (commit edilmemiş değişiklik) olmamalı.
+Bloktan önce açık yazma işlemi (commit edilmemiş değişiklik) olmamalı; serbest(conn) varsa kaydeder. İş parçacığı içinde kullanma.
 """
 import contextlib
 import fcntl
@@ -28,7 +28,9 @@ def _miras():
 
 
 @contextlib.contextmanager
-def serbest():
+def serbest(conn=None):
+    if conn is not None and conn.in_transaction:
+        conn.commit()  # açık yazma işlemiyle beklemek veritabanını herkese kilitler
     fd = _miras()
     if fd is None:
         yield

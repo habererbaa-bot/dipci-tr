@@ -1,6 +1,7 @@
 """
-Arama dizinindeki sahipsiz satırları temizler (22 Ara 2026). Ürün ya da fiyat silmez: yalnız türetilmiş arama dizini
-(product_search_fts), ürün listesinde karşılığı kalmamış eski satırlardan arındırılır.
+Arama dizinini (product_search_fts) ürün listesiyle yeniden hizalar (22 Ara 2026). Dizin satırı, ürünün listedeki rowid'iyle
+eşleşir; 242 bin ürünün satırı kaymıştı: böyle bir ürün yenilenince tetikleyici başka ürünün dizin satırını siliyordu.
+Ürün ya da fiyat silmez, hiçbir ürünü aramadan düşürmez.
 Kullanım: python arama_dizini_temizle.py            (yalnız sayar)
           python arama_dizini_temizle.py --uygula
 """
@@ -14,21 +15,42 @@ from memory_db import PriceMemoryDB
 from yazici_kilidi import sirada
 
 DB = os.getenv("DIPCI_DB_PATH", str(Path(__file__).resolve().parent / "data" / "dipci_platform.db"))
+_VAR = "i.offer_count >= 1 AND i.search_norm <> ''"
 
 
-def sahipsizler(db) -> list:
-    return [r[0] for r in db.conn.execute(
-        "SELECT c.id FROM product_search_fts_content c LEFT JOIN product_catalog_index i ON i.rowid = c.id "
-        "WHERE i.rowid IS NULL OR i.product_key <> c.c0")]
+def uyumsuzlar(db) -> list:
+    """Onarılacak satır numaraları. Dizinde hiç satırı olmayanlar önce gelir: ürün onarım sürerken de aranabilir kalır."""
+    c = db.conn
+    eksik = [r[0] for r in c.execute(
+        f"SELECT i.rowid FROM product_catalog_index i LEFT JOIN product_search_fts_content c ON c.id = i.rowid "
+        f"WHERE {_VAR} AND c.id IS NULL")]
+    yanlis = [r[0] for r in c.execute(
+        f"SELECT c.id FROM product_search_fts_content c LEFT JOIN product_catalog_index i ON i.rowid = c.id AND {_VAR} "
+        "WHERE i.rowid IS NULL OR i.product_key <> c.c0 OR i.search_norm <> c.c1")]
+    return eksik + yanlis
 
 
-def temizle(db, idler: list, parca: int = 2000) -> int:
+def onar(db, idler: list, parca: int = 5000) -> int:
     for i in range(0, len(idler), parca):
+        p = [(x,) for x in idler[i:i + parca]]
         with sirada():
-            db.conn.executemany("DELETE FROM product_search_fts WHERE rowid = ?", [(x,) for x in idler[i:i + parca]])
+            db.conn.executemany("DELETE FROM product_search_fts WHERE rowid = ?", p)  # sil + yaz tek işlem
+            db.conn.executemany(
+                "INSERT INTO product_search_fts(rowid, product_key, search_norm) "
+                f"SELECT i.rowid, i.product_key, i.search_norm FROM product_catalog_index i WHERE i.rowid = ? AND {_VAR}", p)
             db.conn.commit()
-        time.sleep(0.3)
+        time.sleep(0.2)
     return len(idler)
+
+
+def durum(db) -> dict:
+    c = db.conn
+    return {"dizin_satiri": c.execute("SELECT COUNT(*) FROM product_search_fts_content").fetchone()[0],
+            "urun": c.execute("SELECT COUNT(*) FROM product_catalog_index").fetchone()[0],
+            "aramada_olmayan_urun": c.execute(
+                f"SELECT COUNT(*) FROM product_catalog_index i WHERE {_VAR} AND i.product_key NOT IN "
+                "(SELECT c0 FROM product_search_fts_content)").fetchone()[0],
+            "uyumsuz": len(uyumsuzlar(db))}
 
 
 if __name__ == "__main__":
@@ -37,9 +59,8 @@ if __name__ == "__main__":
     a = ap.parse_args()
     db = PriceMemoryDB(DB)
     t0 = time.time()
-    ids = sahipsizler(db)
-    son = {"dizin_satiri": db.conn.execute("SELECT COUNT(*) FROM product_search_fts_content").fetchone()[0],
-           "urun": db.conn.execute("SELECT COUNT(*) FROM product_catalog_index").fetchone()[0], "sahipsiz": len(ids)}
+    son = {"once": durum(db)}
     if a.uygula:
-        son["temizlenen"] = temizle(db, ids)
+        son["onarilan"] = onar(db, uyumsuzlar(db))
+        son["sonra"] = durum(db)
     print(json.dumps({**son, "sure_sn": round(time.time() - t0, 1)}, ensure_ascii=False))

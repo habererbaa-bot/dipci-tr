@@ -154,12 +154,23 @@ def test_yenileme_arama_dizinini_sismez(db):
     assert db.conn.execute("SELECT COUNT(*) FROM product_search_fts").fetchone()[0] == 1
 
 
-def test_arama_dizini_temizligi(db):
+def test_arama_dizini_onarimi(db):
+    """Satır numarası kaymış dizin: onarım kimseyi aramadan düşürmez, sonrasında yenileme başkasının satırını silmez."""
     import arama_dizini_temizle as t
-    ekle(db, "a1", "Philips", "Ütü", 1000, "dr")
+    adlar = {"a1": "Ütü", "a2": "Süpürge", "a3": "Kettle", "a4": "Blender"}
+    for k, ad in adlar.items():
+        ekle(db, k, "Philips", ad, 1000, "dr")
     db.rebuild_catalog_index()
+    satir = db.conn.execute("SELECT rowid, product_key, search_norm FROM product_catalog_index ORDER BY rowid").fetchall()
+    db.conn.execute("DELETE FROM product_search_fts")
+    for r in satir[:3]:  # bir kayık: ilk ürünün satırı ikincinin numarasında; dördüncü ürün hiç yok
+        db.conn.execute("INSERT INTO product_search_fts(rowid, product_key, search_norm) VALUES (?, ?, ?)", (r[0] + 1, r[1], r[2]))
     db.conn.execute("INSERT INTO product_search_fts(rowid, product_key, search_norm) VALUES (99, 'a1', 'philips utu')")
     db.conn.commit()
-    ids = t.sahipsizler(db)
-    assert ids == [99] and t.temizle(db, ids) == 1
-    assert [r[0] for r in db.conn.execute("SELECT rowid FROM product_search_fts WHERE product_search_fts MATCH 'utu*'")] == [1]
+    assert t.durum(db)["aramada_olmayan_urun"] == 1
+    t.onar(db, t.uyumsuzlar(db), parca=1)
+    assert t.durum(db) == {"dizin_satiri": 4, "urun": 4, "aramada_olmayan_urun": 0, "uyumsuz": 0}
+    db.rebuild_catalog_index(["a2"])
+    for k, w in (("a1", "utu"), ("a2", "supurge"), ("a3", "kettle"), ("a4", "blender")):
+        assert [r[0] for r in db.conn.execute(
+            "SELECT product_key FROM product_search_fts WHERE product_search_fts MATCH ?", (w + "*",))] == [k]

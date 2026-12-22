@@ -19,6 +19,7 @@ from pathlib import Path
 
 from auto_catalog import AutoCatalogEngine
 from memory_db import PriceMemoryDB
+from yazici_kilidi import serbest
 import ev_baglanti
 ev_baglanti.kur()  # engellenen sitelere Kemal'in ev internetinden git (17 Kas 2026)
 
@@ -85,7 +86,8 @@ def main() -> None:
 
     db = PriceMemoryDB(str(Path(__file__).resolve().parent / "data" / "dipci_platform.db"))
     engine = AutoCatalogEngine(db)
-    liste = [u for u in dusenler(a.sayfa) if u["magaza"] >= 3]
+    with serbest(db.conn):
+        liste = [u for u in dusenler(a.sayfa) if u["magaza"] >= 3]
     # En çok düşenler önce; aynı kategoriden yığılma olmasın diye kategori başına en çok 8.
     liste.sort(key=lambda u: -u["dusus"])
     sayac, secilen = {}, []
@@ -103,7 +105,8 @@ def main() -> None:
             pk = engine.discover_and_persist_query(u["ad"])
         except Exception:
             pk = None
-        time.sleep(6)
+        with serbest(db.conn):
+            time.sleep(6)
         if not pk:
             continue
         kat = dipci_kategori(u["kategori"])

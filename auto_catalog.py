@@ -69,6 +69,7 @@ def _kilitte_dene(conn, is_, kez: int = 8):
             time.sleep(5 + 5 * i)
 from seo_engine import CANONICAL_ORIGIN, key_to_slug
 from urun_birlestir import yeni_anahtar
+from yazici_kilidi import serbest
 import ev_baglanti
 ev_baglanti.kur()  # engellenen sitelere Kemal'in ev internetinden git (17 Kas 2026)
 
@@ -1192,10 +1193,11 @@ class AutoCatalogEngine:
             return cached[1]
 
         try:
-            res = self.lens.analyze_and_compare(
-                detected_gtin=g_clean,
-                query_override=q_clean,
-            )
+            with serbest():  # zamanlanmış işte mağaza beklenirken ortak kilit tutulmaz (sitede etkisizdir)
+                res = self.lens.analyze_and_compare(
+                    detected_gtin=g_clean,
+                    query_override=q_clean,
+                )
             pkey = self.persist_lens_bundle(res, ping_search_engines=True)
             _DISCOVERY_CACHE[cache_key] = (now_ts, pkey)
             return pkey
@@ -1424,7 +1426,7 @@ class AutoCatalogEngine:
                     active_seeds.append((q, c))
         clusters: Dict[str, Dict] = {}
 
-        with ThreadPoolExecutor(max_workers=1) as pool:
+        with serbest(self.db.conn), ThreadPoolExecutor(max_workers=1) as pool:  # bu bölüm veritabanına yazmaz
             fut_map = {
                 pool.submit(self._fetch_mf_seed_pages, q, max_pages, 24): (q, cat_hint)
                 for q, cat_hint in active_seeds
@@ -1557,10 +1559,10 @@ class AutoCatalogEngine:
                 pass
             return None
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            for item in pool.map(_fetch_one, active_seeds):
-                if not item:
-                    continue
+        with serbest(self.db.conn), ThreadPoolExecutor(max_workers=2) as pool:
+            gelenler = [x for x in pool.map(_fetch_one, active_seeds) if x]
+        if gelenler:
+            for item in gelenler:
                 res, c_hint = item
                 pinfo = res.get("product_info") or {}
                 pinfo["category"] = c_hint
@@ -1652,27 +1654,29 @@ class AutoCatalogEngine:
         enriched = 0
         offers_added = 0
         taranan = []
+        indexed = 0
         for r in batch:
             if time.time() - t0 > 20 * 60:  # bekçi 30 dk'da kesiyor: 20 dk'da dur, kalınan yeri yaz (2 Ara 2026)
                 break
             taranan.append(r)
             q = f"{r['brand']} {r['family_name']}".strip()
-            try:
-                offers, _meta = self.lens._search_online_marketplaces_live(q, _extract_pack_info_from_text(q))
-            except Exception:
-                offers = []
-            if tarayici is not None:
+            with serbest(self.db.conn):
                 try:
-                    ek = tarayici.ara(q, r["category"])
+                    offers, _meta = self.lens._search_online_marketplaces_live(q, _extract_pack_info_from_text(q))
                 except Exception:
-                    ek = []
-                var = {o["platform"]: o for o in offers}
-                for o in ek:
-                    eski = var.get(o["platform"])
-                    if not eski or o["price"] < eski["price"]:
-                        var[o["platform"]] = o
-                        magaza_eklenen += 1
-                offers = list(var.values())
+                    offers = []
+                if tarayici is not None:
+                    try:
+                        ek = tarayici.ara(q, r["category"])
+                    except Exception:
+                        ek = []
+                    var = {o["platform"]: o for o in offers}
+                    for o in ek:
+                        eski = var.get(o["platform"])
+                        if not eski or o["price"] < eski["price"]:
+                            var[o["platform"]] = o
+                            magaza_eklenen += 1
+                    offers = list(var.values())
             def _yaz():
                 pk_ = None
                 if offers:
@@ -1696,7 +1700,12 @@ class AutoCatalogEngine:
             if pk:
                 enriched += 1
                 offers_added += len(offers)
-            time.sleep(1.2)
+            try:  # iş yarıda kesilse de fiyat listeye yansımış olsun
+                indexed += _kilitte_dene(self.db.conn, lambda: self.db.rebuild_catalog_index(list({r["product_key"], pk or r["product_key"]})))
+            except Exception as e:
+                print("liste yenilenemedi:", r["product_key"], e)
+            with serbest(self.db.conn):
+                time.sleep(1.2)
         _kilitte_dene(self.db.conn, self.db.conn.commit)
         if tarayici is not None:
             try:
@@ -1709,7 +1718,6 @@ class AutoCatalogEngine:
                 state_path.write_text(str((start + len(batch)) % len(rows)))
             except Exception:
                 pass
-        indexed = _kilitte_dene(self.db.conn, lambda: self.db.rebuild_catalog_index([r["product_key"] for r in batch]))  # yalnız taranan ürünler
         return {"ok": True, "elapsed_sec": round(time.time() - t0, 1), "scanned": len(batch),
                 "enriched": enriched, "online_offers_added": offers_added, "magaza_sitesi_teklif": magaza_eklenen, "indexed": indexed}
 

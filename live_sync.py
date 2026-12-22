@@ -16,6 +16,7 @@ from typing import Dict, List, Optional, Tuple
 
 from collectors import MultiSourceCollector
 from memory_db import PriceMemoryDB
+from yazici_kilidi import serbest
 from variant_guard import is_same_variant, purge_synthetic_reference_history, purge_variant_mismatches
 from price_alerts import PriceAlertService
 from scanner import compute_ean13_with_check
@@ -527,7 +528,7 @@ def sync_live_supermarkets(db: PriceMemoryDB) -> Tuple[int, List[str]]:
     }
 
     fetched_results = []
-    with ThreadPoolExecutor(max_workers=8) as pool:
+    with serbest(db.conn), ThreadPoolExecutor(max_workers=8) as pool:
         futures = [pool.submit(_fetch_single_spec, s) for s in COMPACT_SUPERMARKET_SPECS]
         for fut in as_completed(futures):
             try:
