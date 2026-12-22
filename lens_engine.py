@@ -454,10 +454,11 @@ def _apply_affiliate_url(url: str) -> str:
         return ""
     low = url.lower()
     if "amazon.com.tr" in low:
+        # Kaynak sitenin ortaklık etiketi kalmasın: varsa bizimkiyle değiştir (22 Ara 2026)
+        if re.search(r"[?&]tag=", url, re.I):
+            return re.sub(r"([?&]tag=)[^&#]*", lambda m: m.group(1) + AMAZON_ASSOCIATE_TAG, url, flags=re.I)
         sep = "&" if "?" in url else "?"
-        if "tag=" not in low:
-            return f"{url}{sep}tag={AMAZON_ASSOCIATE_TAG}"
-        return url
+        return f"{url}{sep}tag={AMAZON_ASSOCIATE_TAG}"
     if REKLAMACTION_AFF_ID and "reklm.com" not in low:
         try:
             host = urllib.parse.urlparse(url).netloc.lower().split(":")[0]

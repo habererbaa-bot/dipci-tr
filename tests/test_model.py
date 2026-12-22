@@ -84,3 +84,9 @@ def test_genis_arama(monkeypatch):
     assert d["pagination"]["total_matching"] == n and len(d["items"]) == 72
     assert [x["offer_count"] for x in d["items"][:6]] == [2] * 5 + [1]
     assert len({x["product_key"] for x in d["items"]}) == 72
+
+
+def test_amazon_ortaklik_etiketi_bizim():
+    from lens_engine import AMAZON_ASSOCIATE_TAG as T, _apply_affiliate_url as f
+    assert f("https://www.amazon.com.tr/dp/B0X?tag=akakcetr-21&th=1") == f"https://www.amazon.com.tr/dp/B0X?tag={T}&th=1"
+    assert f("https://www.amazon.com.tr/dp/B0X") == f"https://www.amazon.com.tr/dp/B0X?tag={T}"
