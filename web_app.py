@@ -21,7 +21,7 @@ from typing import List, Optional
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -67,6 +67,7 @@ from basket_optimizer import BasketOptimizer, PRESET_BASKETS, QUICK_STAPLES
 from custom_basket_engine import CustomBasketEngine
 from social_community import SocialCommunityService
 from store_accounts import StoreAccountService
+from urun_birlestir import yeni_anahtar
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -487,6 +488,10 @@ def _anasayfa_ssr() -> str:
 def serve_product_seo_page(slug: str, request: Request):
     product_key = slug_to_key(slug)
     bundle = build_product_seo_bundle(db, audit_engine, social_service, product_key)
+    if not bundle:
+        yeni = yeni_anahtar(db.conn, product_key)
+        if yeni:  # birleştirilen ürünün eski adresi
+            return RedirectResponse(f"/urun/{key_to_slug(yeni)}", status_code=301)
     if not bundle:
         human_query = slug.replace("-", " ").replace("_", " ").strip()
         if 3 <= len(human_query) <= 120 and _discovery_allowed(request):
@@ -1578,6 +1583,11 @@ def get_product_xray(product_key: str, request: Request):
     prod = db.conn.execute(
         "SELECT * FROM canonical_products WHERE product_key = ?", (product_key,)
     ).fetchone()
+    if not prod:
+        yeni = yeni_anahtar(db.conn, product_key)
+        if yeni:
+            product_key = yeni
+            prod = db.conn.execute("SELECT * FROM canonical_products WHERE product_key = ?", (yeni,)).fetchone()
     if not prod and len(product_key) <= 120 and _discovery_allowed(request):
         discovered = auto_catalog.discover_and_persist_query(query=product_key.replace("_", " "))
         if discovered:

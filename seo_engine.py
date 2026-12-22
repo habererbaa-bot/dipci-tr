@@ -182,7 +182,8 @@ def benzer_urunler_html(db: PriceMemoryDB, category: str, brand: str, haric: str
     try:
         rows = db.conn.execute(
             "SELECT product_key, brand, family_name, best_pack_price, offer_count FROM product_catalog_index "
-            "WHERE brand = ? AND product_key <> ? AND offer_count >= 1 ORDER BY offer_count DESC LIMIT 8",
+            # NOCASE şart: marka dizini NOCASE; onsuz tüm tablo taranıyor, ürün sayfası 1+ sn sürüyordu (22 Ara 2026)
+            "WHERE brand = ? COLLATE NOCASE AND product_key <> ? AND offer_count >= 1 ORDER BY offer_count DESC LIMIT 8",
             (brand, haric)).fetchall()
         gorulen = {r["product_key"] for r in rows}
         rows += [r for r in db.conn.execute(
@@ -249,7 +250,10 @@ def build_product_seo_bundle(
             "SELECT gtin FROM product_barcodes WHERE product_key = ?", (product_key,)
         ).fetchall()
     ]
-    primary_gtin = focused_gtin or (barcodes[0] if barcodes else "")
+    # Sistemin ürün adından türettiği barkod gerçek değildir: Google'a ve ziyaretçiye "resmi barkod" diye verilmez (22 Ara 2026)
+    from auto_catalog import deterministic_ean13  # auto_catalog bu modülü kullanıyor: içeride alınır
+    uydurma = deterministic_ean13(product_key)
+    primary_gtin = next((g for g in ([focused_gtin] if focused_gtin else []) + barcodes if g != uydurma), "")
     slug = key_to_slug(product_key)
     cat_info = CATEGORY_META.get(prod["category"], {"slug": "genel", "title": "Genel"})
 

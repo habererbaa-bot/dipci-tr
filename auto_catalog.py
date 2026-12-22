@@ -68,6 +68,7 @@ def _kilitte_dene(conn, is_, kez: int = 8):
                 pass
             time.sleep(5 + 5 * i)
 from seo_engine import CANONICAL_ORIGIN, key_to_slug
+from urun_birlestir import yeni_anahtar
 import ev_baglanti
 ev_baglanti.kur()  # engellenen sitelere Kemal'in ev internetinden git (17 Kas 2026)
 
@@ -918,6 +919,7 @@ class AutoCatalogEngine:
                 return pkey, False
 
         cand_key = make_product_key(brand, family_name, pack_label)
+        cand_key = yeni_anahtar(self.db.conn, cand_key) or cand_key  # birleştirilmiş ürün yeniden ayrı açılmasın
         row = self.db.conn.execute(
             "SELECT product_key, brand, reference_net_amount FROM canonical_products WHERE product_key = ?",
             (cand_key,),
@@ -925,6 +927,10 @@ class AutoCatalogEngine:
         if row:
             if image_url:
                 self.db.set_product_image(cand_key, image_url, commit=commit)
+            if len(clean_gtin) in (8, 12, 13, 14):  # gerçek barkod bilinen üründe de kaydedilsin (22 Ara 2026)
+                self.db.register_barcode(gtin=clean_gtin, product_key=cand_key,
+                                         variant_label=pack_label or f"{net_amount:g} {base_unit}",
+                                         net_amount=max(net_amount, 0.01), commit=commit)
             return cand_key, False
 
         # Aynı marka altında çok yakın isimli ve aynı gramajlı mevcut küratörlü ürün var mı kontrol et (O(1) indeksli)

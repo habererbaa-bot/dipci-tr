@@ -108,7 +108,7 @@ def urunler(sayfa_html: str) -> list:
     return out
 
 
-def calis(istek: int, sayfa_sinir: int, bekle: float) -> dict:
+def calis(istek: int, sayfa_sinir: int, bekle: float, sure: float = 960) -> dict:
     t0 = time.time()
     liste = kategoriler()
     durum = json.loads(DURUM.read_text()) if DURUM.exists() else {"i": 0, "sayfa": 1}
@@ -120,8 +120,10 @@ def calis(istek: int, sayfa_sinir: int, bekle: float) -> dict:
     db.conn.execute("CREATE TABLE IF NOT EXISTS akakce_baglanti (product_key TEXT PRIMARY KEY, url TEXT NOT NULL, kategori TEXT)")
     yapilan = eklenen = 0
     degisen = []
+    indeks = 0
     engel = False
-    while yapilan < istek:
+    # Bekçi işi 20. dakikada kesiyor: ondan önce kendiliğinden bitir (22 Ara 2026)
+    while yapilan < istek and time.time() - t0 < sure:
         kat = liste[durum["i"] % len(liste)]
         adres = f"https://www.akakce.com/{kat['slug']}.html" if durum["sayfa"] == 1 else \
             f"https://www.akakce.com/{kat['slug']},{durum['sayfa']}.html"
@@ -157,6 +159,10 @@ def calis(istek: int, sayfa_sinir: int, bekle: float) -> dict:
                 db.conn.execute("INSERT OR REPLACE INTO akakce_baglanti(product_key, url, kategori) VALUES (?,?,?)",
                                 (pk, u["ak_url"], kat["slug"]))
         db.conn.commit()
+        # Listeyi her sayfadan sonra yenile: sonda yapılınca iş kesilirse toplanan fiyatlar siteye hiç yansımıyordu (22 Ara 2026)
+        if degisen:
+            indeks += db.rebuild_catalog_index(degisen)
+            degisen = []
         # Sonraki sayfa ya da sonraki kategori
         if bulunan and durum["sayfa"] < sayfa_sinir:
             durum["sayfa"] += 1
@@ -164,7 +170,6 @@ def calis(istek: int, sayfa_sinir: int, bekle: float) -> dict:
             durum = {"i": (durum["i"] + 1) % len(liste), "sayfa": 1, "engel_zamani": 0}
         DURUM.write_text(json.dumps(durum))
         time.sleep(bekle)
-    indeks = db.rebuild_catalog_index(degisen) if degisen else 0  # yalnız değişen ürünler (tam yenileme 90 sn kilitliyordu)
     toplam = db.conn.execute("SELECT COUNT(*) FROM canonical_products").fetchone()[0]
     return {"ok": not engel, "sayfa_okunan": yapilan, "urun_yazilan": eklenen, "katalog_toplam": toplam,
             "indeks": indeks, "sira": durum, "kategori_sayisi": len(liste), "sure_sn": round(time.time() - t0)}
@@ -175,8 +180,9 @@ if __name__ == "__main__":
     ap.add_argument("--istek", type=int, default=150)
     ap.add_argument("--sayfa", type=int, default=2, help="kategori başına en çok kaç liste sayfası")
     ap.add_argument("--bekle", type=float, default=7.0)
+    ap.add_argument("--sure", type=float, default=960, help="en çok kaç saniye çalışsın")
     ap.add_argument("--kategori-yenile", action="store_true")
     a = ap.parse_args()
     if a.kategori_yenile:
         print(len(kategoriler(yenile=True)))
-    print(json.dumps(calis(a.istek, a.sayfa, a.bekle), ensure_ascii=False))
+    print(json.dumps(calis(a.istek, a.sayfa, a.bekle, a.sure), ensure_ascii=False))
