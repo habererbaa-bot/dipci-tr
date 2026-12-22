@@ -62,6 +62,9 @@ def test_ayri_kalmasi_gerekenler(db):
         ("Powertec", "TR901 Fön Makinesi", "TR-901 Fön Makinesi + Vigo", 1089, 1149, "koctas", "default"),                       # yanında ürün
         ("Bosch", "AdvancedShear 18V-10 Akülü Budama Makinesi", "GFP 18v-10 Akülü Gres Tabancası", 6587, 9639, "koctas", "default"),
         ("Tontilika", "Çöl Temalı Ahşap Tablo Seti-30x42", "Doğa Temalı Ahşap Tablo Seti-30x42", 599, 599, "koctas", "trendyol"),
+        ("Shimano", "Deore CS-M4100-10 10 Vites 11-46T Ruble", "Kaset Deore 10 Vites 11-42t Cs-m4100-10", 2697, 3210, "koctas", "default"),
+        ("Giz Home", "Kilim 1718225a 120x180 Brown", "Kilim 1718225a 120x180 Gold", 1899, 1899, "koctas", "default"),
+        ("Altus", "ALA310HW ALA535HW Ankastre Set", "ALA310HW ALA535HW Beyaz Ankastre 3 Set", 24337, 25784, "koctas", "default"),
         ("Orcamp", "Alüminyum El Tostu Out-1600", "Granit Kaplama El Tostu OUT-1600", 1091, 991, "koctas", "default"),
         ("Samsung", "SM-S931B Telefon 128 GB", "SM-S931B Telefon", 40000, 42000, "dr", "default"),                               # kapasite belirsiz
     ]):
@@ -141,3 +144,21 @@ def test_flock_ile_baslayan_is_indirirken_kilidi_birakir(tmp_path):
     r = subprocess.run(["flock", str(k), sys.executable, "-c", kod, kok], capture_output=True, text=True, timeout=30,
                        env={**os.environ, "DIPCI_YAZICI_KILIDI": str(k)})
     assert r.stdout.split() == ["1", "0", "1"], r.stderr
+
+
+def test_yenileme_arama_dizinini_sismez(db):
+    ekle(db, "a1", "Philips", "Ütü", 1000, "dr")
+    for _ in range(3):
+        db.rebuild_catalog_index(["a1"])
+    assert db.conn.execute("SELECT COUNT(*) FROM product_search_fts").fetchone()[0] == 1
+
+
+def test_arama_dizini_temizligi(db):
+    import arama_dizini_temizle as t
+    ekle(db, "a1", "Philips", "Ütü", 1000, "dr")
+    db.rebuild_catalog_index()
+    db.conn.execute("INSERT INTO product_search_fts(rowid, product_key, search_norm) VALUES (99, 'a1', 'philips utu')")
+    db.conn.commit()
+    ids = t.sahipsizler(db)
+    assert ids == [99] and t.temizle(db, ids) == 1
+    assert [r[0] for r in db.conn.execute("SELECT rowid FROM product_search_fts WHERE product_search_fts MATCH 'utu*'")] == [1]

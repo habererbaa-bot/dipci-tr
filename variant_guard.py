@@ -135,14 +135,17 @@ def teklif_uyumlu(urun_adi: str, teklif_basligi: str) -> bool:
         return False
     if u[1] and t[1] and not (u[1] & t[1]):
         return False
+    duz = "".join(re.findall(r"[a-z0-9]+", _norm(teklif_basligi)))
+    var = {k for k in u[0] if k in t[0] or (len(k) >= 4 and k in duz)}
+    if any(len(k) >= 5 for k in var):  # uzun üretici kodu aynı
+        return True
     aile = bool(u[3] & _AILE)
     if aile and t[2] != u[2]:
         return False
     if not u[0]:
         return True
-    duz = "".join(re.findall(r"[a-z0-9]+", _norm(teklif_basligi)))
-    var = {k for k in u[0] if k in t[0] or (len(k) >= 4 and k in duz)}
-    if any(len(k) >= 5 for k in var):
+    # Başlık ürün adının parçasıysa (kitap: "İthaki Yayınları 3Üz" / "3Üz") çelişki yoktur
+    if set(re.findall(r"[a-z0-9]+", _norm(teklif_basligi))) <= set(re.findall(r"[a-z0-9]+", _norm(urun_adi))):
         return True
     if not {k for k in u[3] if len(k) >= 3 and k.isalpha()} & t[3]:
         return False  # tek ortak kelime bile yok (iPhone 16 altında dondurma)

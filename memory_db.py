@@ -939,15 +939,24 @@ class PriceMemoryDB:
         # veritabanını 90 sn kilitliyor, üye girişi ve ürün sayfası "database is locked" veriyordu (19 Kas 2026)
         self.conn.commit()
         for i in range(0, len(upsert_params), 2000):
+            # REPLACE satır numarasını değiştirip arama dizininde eski satırı bırakıyordu (arama giderek yavaşlıyordu, 22 Ara 2026)
             self.conn.executemany(
                 """
-                INSERT OR REPLACE INTO product_catalog_index
+                INSERT INTO product_catalog_index
                 (product_key, brand, family_name, category, base_unit, image_url, search_norm,
                  barcodes_json, offer_count, best_platform, best_seller_name, best_pack_price,
                  best_unit_price, best_net_amount, best_url, worst_platform, worst_pack_price,
                  worst_unit_price, savings_pct, median_30d_pack_price, drop_vs_median_pct,
                  is_real_drop, platforms_csv, top_quotes_json, verdict, detective_score, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(product_key) DO UPDATE SET
+                 brand=excluded.brand, family_name=excluded.family_name, category=excluded.category, base_unit=excluded.base_unit,
+                 image_url=excluded.image_url, search_norm=excluded.search_norm, barcodes_json=excluded.barcodes_json, offer_count=excluded.offer_count,
+                 best_platform=excluded.best_platform, best_seller_name=excluded.best_seller_name, best_pack_price=excluded.best_pack_price, best_unit_price=excluded.best_unit_price,
+                 best_net_amount=excluded.best_net_amount, best_url=excluded.best_url, worst_platform=excluded.worst_platform, worst_pack_price=excluded.worst_pack_price,
+                 worst_unit_price=excluded.worst_unit_price, savings_pct=excluded.savings_pct, median_30d_pack_price=excluded.median_30d_pack_price, drop_vs_median_pct=excluded.drop_vs_median_pct,
+                 is_real_drop=excluded.is_real_drop, platforms_csv=excluded.platforms_csv, top_quotes_json=excluded.top_quotes_json, verdict=excluded.verdict,
+                 detective_score=excluded.detective_score, updated_at=excluded.updated_at
                 """,
                 upsert_params[i:i + 2000],
             )

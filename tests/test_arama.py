@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 os.environ["DIPCI_DB_PATH"] = os.path.join(tempfile.mkdtemp(), "t.db")
+os.environ["DIPCI_YAZICI_KILIDI"] = os.path.join(tempfile.mkdtemp(), "yok.lock")  # gerçek kilide dokunma
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import web_app as w  # noqa: E402

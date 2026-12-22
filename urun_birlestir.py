@@ -23,13 +23,14 @@ from pathlib import Path
 from arama_siralama import _AKSESUAR_RE, _norm
 from memory_db import PriceMemoryDB
 from variant_guard import variant_signature
+from yazici_kilidi import sirada
 
 DB = os.getenv("DIPCI_DB_PATH", str(Path(__file__).resolve().parent / "data" / "dipci_platform.db"))
 GENEL_MARKA = {"", "populer", "diger", "adet", "markasiz", "genel", "ozel", "home"}
 DOLGU = {"ve", "ile", "icin", "the", "adet", "urunu"}
 RENK = {"siyah", "beyaz", "kirmizi", "mavi", "yesil", "sari", "pembe", "mor", "gri", "turuncu", "lacivert", "kahverengi", "bej",
         "krem", "gumus", "altin", "gold", "silver", "black", "white", "blue", "red", "green", "pink", "grey", "gray", "antrasit",
-        "titanyum", "bordo", "lila", "ekru", "fume", "inox", "bronz", "rose", "haki", "turkuaz", "vizon", "mint", "bakir", "murdum"}
+        "titanyum", "bordo", "lila", "ekru", "fume", "inox", "bronz", "rose", "haki", "turkuaz", "brown", "beige", "kahve", "vizon", "mint", "bakir", "murdum"}
 OLCU = re.compile(r"(\d+(?:[.,]\d+)?)\s*(gb|tb|ml|cl|lt|l|litre|gr|g|kg|mah|w|watt|cm|mm|m|inc|inch|hz|v|parca|yikama|beden|numara|no|'?l[iu]|adet|rulo|kapsul|paket|x)(?![a-z])")
 OLCU_KOD = re.compile(r"^\d+(?:gb|tb|ml|cl|lt|l|gr|g|kg|mah|w|cm|mm|m|inc|hz|v|k|li|lu|parca|x\d*|in1|btu|mp|rpm|bar|yas|ay)$|^\d+x\d+(?:x\d+)?(?:cm|mm)?$|^(?:ip|usb|cat|hdmi|ddr|wifi|rtx|gtx|core|ryzen|ps)\d+\w?$")
 
@@ -114,9 +115,14 @@ def adaylar(db: PriceMemoryDB) -> list:
                 imza, mag, fiyat = _imza(ana[6], ana[7]), set(ana[5]), ana[4]
                 varsayilan = not ana[5]
                 for d in uyeler[i:]:
-                    if d[0] in tasinan or d[0] in hedefler or not 0.6 <= d[4] / fiyat <= 1.65:
+                    if d[0] in tasinan or d[0] in hedefler or not 0.65 <= d[4] / fiyat <= 1.5:
                         continue
                     if (mag & d[5]) or (varsayilan and not d[5]) or not _uyumlu(_imza(d[6], d[7]), imza, kural == "model"):
+                        continue
+                    if kural == "model" and ana[6] != "lego" and any(re.search(r"(?<![a-z])set[it]?(?![a-z])", u[7]) for u in (ana, d)):
+                        continue  # setler: aynı kodu içeren farklı takımlar olabiliyor
+                    aa, ab = (set(re.findall(r"(?<![a-z0-9-])\d+-\d+", u[7])) for u in (ana, d))
+                    if aa and ab and aa != ab:  # 11-42t / 11-46t
                         continue
                     ma, mb = (set(re.findall(r"[a-z]+", u[7])) & MALZEME for u in (ana, d))
                     if ma and mb and ma != mb:
@@ -149,33 +155,34 @@ def uygula(db: PriceMemoryDB, ciftler: list) -> int:
     c.commit()
     tablolar, n = _tablolar(c), 0
     for i in range(0, len(ciftler), 50):
-        hedef = set()
-        try:
-            c.execute("BEGIN IMMEDIATE")
-            for _, ana, d in ciftler[i:i + 50]:
-                urun = c.execute("SELECT * FROM canonical_products WHERE product_key = ?", (d[0],)).fetchone()
-                if not urun or not c.execute("SELECT 1 FROM canonical_products WHERE product_key = ?", (ana[0],)).fetchone():
-                    continue
-                satirlar = {}
-                for t in tablolar:
-                    ids = [r[0] for r in c.execute(f'SELECT rowid FROM "{t}" WHERE product_key = ?', (d[0],)).fetchall()]
-                    if ids:
-                        c.execute(f'UPDATE OR IGNORE "{t}" SET product_key = ? WHERE product_key = ?', (ana[0], d[0]))
-                        satirlar[t] = ids
-                c.execute("INSERT OR REPLACE INTO birlestirme_gunlugu VALUES (?,?,?,?,?)",
-                          (d[0], ana[0], datetime.now().isoformat(), json.dumps(dict(urun), ensure_ascii=False), json.dumps(satirlar)))
-                # Daha önce bu ürüne yönlenen adresler de yeni ürüne gitsin
-                c.execute("UPDATE birlestirme_gunlugu SET yeni = ? WHERE yeni = ?", (ana[0], d[0]))
-                c.execute("DELETE FROM product_catalog_index WHERE product_key = ?", (d[0],))
-                c.execute("DELETE FROM canonical_products WHERE product_key = ?", (d[0],))
-                hedef.add(ana[0])
-                n += 1
-            c.commit()
-        except Exception:
-            c.rollback()
-            raise
-        db.rebuild_catalog_index(sorted(hedef))
-        time.sleep(0.05)
+        with sirada():  # ortak yazma kilidi yalnız bu 50'lik parça boyunca
+            hedef = set()
+            try:
+                c.execute("BEGIN IMMEDIATE")
+                for _, ana, d in ciftler[i:i + 50]:
+                    urun = c.execute("SELECT * FROM canonical_products WHERE product_key = ?", (d[0],)).fetchone()
+                    if not urun or not c.execute("SELECT 1 FROM canonical_products WHERE product_key = ?", (ana[0],)).fetchone():
+                        continue
+                    satirlar = {}
+                    for t in tablolar:
+                        ids = [r[0] for r in c.execute(f'SELECT rowid FROM "{t}" WHERE product_key = ?', (d[0],)).fetchall()]
+                        if ids:
+                            c.execute(f'UPDATE OR IGNORE "{t}" SET product_key = ? WHERE product_key = ?', (ana[0], d[0]))
+                            satirlar[t] = ids
+                    c.execute("INSERT OR REPLACE INTO birlestirme_gunlugu VALUES (?,?,?,?,?)",
+                              (d[0], ana[0], datetime.now().isoformat(), json.dumps(dict(urun), ensure_ascii=False), json.dumps(satirlar)))
+                    # Daha önce bu ürüne yönlenen adresler de yeni ürüne gitsin
+                    c.execute("UPDATE birlestirme_gunlugu SET yeni = ? WHERE yeni = ?", (ana[0], d[0]))
+                    c.execute("DELETE FROM product_catalog_index WHERE product_key = ?", (d[0],))
+                    c.execute("DELETE FROM canonical_products WHERE product_key = ?", (d[0],))
+                    hedef.add(ana[0])
+                    n += 1
+                c.commit()
+            except Exception:
+                c.rollback()
+                raise
+            db.rebuild_catalog_index(sorted(hedef))
+        time.sleep(0.5)
     return n
 
 

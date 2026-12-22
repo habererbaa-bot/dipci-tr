@@ -36,6 +36,8 @@ def calis(db: PriceMemoryDB, gun: int = 7, sure: float = 900) -> dict:
         with sirada():
             n += db.rebuild_catalog_index(anahtarlar[i:i + 200])
         time.sleep(0.5)  # kilit bekleyen toplayıcılar araya girsin
+        if i and i % 5000 == 0:
+            print(f"{i}/{len(anahtarlar)} {time.time() - t0:.0f} sn", flush=True)
     return {"eski_kalan": len(anahtarlar), "yenilenen": n, "sure_sn": round(time.time() - t0, 1)}
 
 

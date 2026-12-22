@@ -22,6 +22,7 @@ I16 = "Apple iPhone 16 128 GB"
     (I16, "Yenilenmiş iPhone 16 128 GB"), (I16, "Algida Maraş Usulü Dondurma 1 L"),
     ("Apple MacBook Air M2 16 GB 256 GB", "Apple MacBook Air M4 16 GB 256 GB"),
     ("Samsung Galaxy S25 256 GB", "Samsung Galaxy S25 Ultra 256 GB"),
+    ("Koçtaş Makyaj Masası 1", "Makyaj Masası 2"), ("Printwell Crg-054 Toner", "Printwell Tk-18 Toner"),
     ("Philips Airfryer HD9650/90 XXL", "Philips Airfryer NA322/00 4.2 lt"),
 ])
 def test_baska_modelin_teklifi_reddedilir(urun, teklif):
@@ -37,6 +38,7 @@ def test_baska_modelin_teklifi_reddedilir(urun, teklif):
     ("Dyson V15 Detect Absolute Kablosuz Süpürge", "Dyson V15 Detect Absolute"), ("Sony Playstation 5 Slim Digital", "PS5 Slim Digital Konsol"),
     ("Eker Ayran 1.5 Lt", "Eker Ayran 1,5 L"), ("Papia Tuvalet Kağıdı 32 Rulo", "Papia 32'li Tuvalet Kağıdı 3 Katlı"),
     ("Apple AirPods Pro 2. Nesil Type-C", "Apple AirPods Pro (2. Nesil) USB-C MTJV3TU/A"),
+    ("İthaki Yayınları 3Üz", "3Üz"), ("Metis Yayınları 995 Km", "995 Km"), ("İnfostar Macbook Pro Mgx92ll/a, Mgx92tu/a", "Mgx92tu-a Batarya"),
     ("Kiwi KEP-6810 Epilasyon Aleti", "Kiwi KEP6810 Şarjlı Epilatör"),
 ])
 def test_ayni_urunun_teklifi_kalir(urun, teklif):
