@@ -90,3 +90,25 @@ def test_amazon_ortaklik_etiketi_bizim():
     from lens_engine import AMAZON_ASSOCIATE_TAG as T, _apply_affiliate_url as f
     assert f("https://www.amazon.com.tr/dp/B0X?tag=akakcetr-21&th=1") == f"https://www.amazon.com.tr/dp/B0X?tag={T}&th=1"
     assert f("https://www.amazon.com.tr/dp/B0X") == f"https://www.amazon.com.tr/dp/B0X?tag={T}"
+
+
+def test_marka_onbellegi_ayni_urunu_bulur_ve_hizlidir(tmp_path):
+    import time
+    from auto_catalog import AutoCatalogEngine
+    from memory_db import PriceMemoryDB
+    db = PriceMemoryDB(tmp_path / "m.db")
+    db.conn.executemany(
+        "INSERT INTO canonical_products(product_key, brand, family_name, category, base_unit, reference_net_amount) "
+        "VALUES (?, 'Philips', ?, 'teknoloji_beyaz_esya', 'adet', 1)", [(f"p{i}", f"Seri Cihaz Kodlu Kx{i}") for i in range(20000)])
+    db.conn.commit()
+    m = AutoCatalogEngine(db)
+    def yaz(ad, fiyat):
+        return m.persist_offers_for_product("Philips", ad, [{"platform": "n11", "seller_name": "n11", "title": ad, "price": fiyat,
+                                                             "url": "https://n11.com/x"}], commit=False, update_index=False)
+    ilk = yaz("Azur Buharlı Ütü Dst8031", 900.0)
+    assert yaz("Buharlı Ütü Azur Dst8031", 950.0) == ilk  # yeni açılan ürün önbellekte de var
+    t = time.time()
+    for i in range(20):
+        yaz(f"Yepyeni Blender Hr{3000 + i}", 500.0 + i)
+    assert time.time() - t < 1.5
+    assert db.conn.execute("SELECT COUNT(*) FROM canonical_products").fetchone()[0] == 20021

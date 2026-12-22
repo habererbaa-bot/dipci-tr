@@ -890,6 +890,7 @@ def _parse_price_str(val: str) -> float:
 class AutoCatalogEngine:
     def __init__(self, db: PriceMemoryDB, lens_engine: Optional[DipciLensEngine] = None):
         self.db = db
+        self._marka_onbellek: Dict[str, tuple] = {}
         self.lens = lens_engine or DipciLensEngine(db)
 
     def _resolve_or_create_product_key(
@@ -941,21 +942,7 @@ class AutoCatalogEngine:
             if len(w) >= 3 and w not in ("tam", "yagli", "yarim", "klasik", "dogal", "paket", "adet", "boy")
         }
         if b_norm and fam_tokens:
-            same_brand_rows = self.db.conn.execute(
-                """
-                SELECT product_key, brand, family_name, base_unit, reference_net_amount
-                FROM canonical_products
-                WHERE brand = ? COLLATE NOCASE AND is_private_label = 0
-                """,
-                (brand,),
-            ).fetchall()
-            for r in same_brand_rows:
-                r_tokens = {
-                    w for w in re.findall(r"[a-z0-9]+", _norm_tr(r["family_name"]))
-                    if len(w) >= 3
-                }
-                if not r_tokens:
-                    continue
+            for r, r_tokens in self._marka_urunleri(brand):
                 overlap = len(fam_tokens & r_tokens)
                 if overlap >= max(2, min(len(fam_tokens), len(r_tokens))) and is_same_variant(family_name, r["family_name"]) \
                         and ayni_model(family_name, r["family_name"]):
@@ -963,7 +950,9 @@ class AutoCatalogEngine:
                     if r["base_unit"] == base_unit and ref_a > 0 and net_amount > 0:
                         ratio = net_amount / ref_a
                         if 0.85 <= ratio <= 1.18:
-                            pkey = r["product_key"]
+                            pkey = yeni_anahtar(self.db.conn, r["product_key"]) or r["product_key"]
+                            if not self.db.conn.execute("SELECT 1 FROM canonical_products WHERE product_key = ?", (pkey,)).fetchone():
+                                continue  # önbellekten sonra silinmiş
                             if image_url:
                                 self.db.set_product_image(pkey, image_url, commit=commit)
                             return pkey, False
@@ -994,7 +983,29 @@ class AutoCatalogEngine:
                 pack_tier="SINGLE",
                 commit=commit,
             )
+        kayit = self._marka_onbellek.get(b_norm)
+        if kayit:
+            kayit[1].append(self._marka_satiri({"product_key": cand_key, "family_name": family_name, "base_unit": base_unit,
+                                                "reference_net_amount": max(net_amount, 0.01)}))
         return cand_key, True
+
+    @staticmethod
+    def _marka_satiri(r) -> tuple:
+        return r, {w for w in re.findall(r"[a-z0-9]+", _norm_tr(r["family_name"])) if len(w) >= 3}
+
+    def _marka_urunleri(self, brand: str) -> list:
+        """Markanın ürünleri ve ad kelimeleri. Binlerce ürünlü markada her yeni ürün için yeniden okunup parçalanıyordu;
+        10 dakika bellekte tutulur, en çok 40 marka (22 Ara 2026). Çağıran _DB_WRITE_LOCK'u tutar."""
+        k = _norm_tr(brand)
+        kayit = self._marka_onbellek.get(k)
+        if not kayit or time.time() - kayit[0] > 600:
+            rows = self.db.conn.execute(
+                "SELECT product_key, family_name, base_unit, reference_net_amount FROM canonical_products "
+                "WHERE brand = ? COLLATE NOCASE AND is_private_label = 0", (brand,)).fetchall()
+            while len(self._marka_onbellek) >= 40:
+                self._marka_onbellek.pop(next(iter(self._marka_onbellek)))
+            kayit = self._marka_onbellek[k] = (time.time(), [x for x in map(self._marka_satiri, rows) if x[1]])
+        return kayit[1]
 
     def persist_offers_for_product(
         self,
