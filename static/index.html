@@ -62,10 +62,25 @@
     .pc-row .pc-price { flex-shrink: 0; }
     .pc-rows > div > .pc-row { border-top: 0; }
     .pc-rows > div + div { border-top: 1px solid #EEF2F6; }
-    .dipci-reklam { margin: 8px 0 24px; }
-    .dipci-reklam > span { display: none; font-size: 11px; color: #64748b; margin-bottom: 4px; }
+    /* Reklam alanları (Kemal, 26 Ara 2026). Ölçü CSS'ten gelir: ince = üst ve market arası, genis = liste arası ve sayfa altı, yan = dış boşluklar */
+    .dipci-reklam > span { display: none; font-size: 11px; color: #64748b; margin-bottom: 4px; text-align: center; }
     .dipci-reklam:has(ins[data-ad-status="filled"]) > span { display: block; }
-    .dipci-reklam:has(ins[data-ad-status="unfilled"]) { display: none; }
+    .dipci-reklam:has(ins[data-ad-status="unfilled"]), .reklam-yok .dipci-reklam { display: none !important; }
+    .dipci-reklam ins { display: block; margin: 0 auto; }
+    .reklam-ince ins { width: 320px; height: 100px; max-width: 100%; }
+    @media (min-width: 800px) { .reklam-ince ins { width: 728px; height: 90px; } }
+    .reklam-genis { min-width: 0; }
+    .reklam-izgara { grid-column: 1 / -1; padding: 12px 0; }
+    .reklam-satir { padding: 24px 16px; background: #F8FAFC; }
+    #altReklam > .dipci-reklam { margin: 8px 0 24px; }
+    .yan-reklam { display: none; position: absolute; top: 24px; bottom: 24px; width: 160px; }
+    .yan-reklam ins { width: 160px; height: 600px; }
+    .yan-reklam .dipci-reklam { margin-bottom: 32px; }
+    /* İçerik 1104 px; yan alan içeriğe 16 px uzakta durur, sığmayan ekranda hiç açılmaz */
+    #yanSol { right: calc(50% + 568px); }
+    #yanSag { left: calc(50% + 568px); }
+    @media (min-width: 1490px) { .yan-reklam.acik { display: block; } }
+    @media (min-width: 1780px) { .yan-reklam, .yan-reklam ins { width: 300px; } }
     .scan-mini { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 14px; margin-left: 6px; border-radius: 11px; overflow: hidden; cursor: pointer;
       background: radial-gradient(140% 160% at 50% 0%, #1E293B 0%, #0B1220 70%); color: #fff; font-size: 13.5px; font-weight: 600; white-space: nowrap;
       border: 1px solid rgba(52,211,153,.45); box-shadow: 0 0 0 3px rgba(16,185,129,.10), 0 6px 16px -8px rgba(2,6,23,.6); }
@@ -84,7 +99,7 @@
     .scan-fill .scan-screen { height: 100%; aspect-ratio: auto; min-height: 0; border-radius: 12px; }
     @media (prefers-reduced-motion: reduce) { .scan-line, .scan-mini .scan-line, .scan-tile .scan-line { animation: none; top: 50%; } }
   </style>
-  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6500093308715717" crossorigin="anonymous"></script>
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6500093308715717" crossorigin="anonymous" onerror="document.documentElement.classList.add('reklam-yok')"></script>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col pb-20 md:pb-0">
 
@@ -178,7 +193,10 @@
   </div>
 
   <!-- ANA İÇERİK ALANI -->
-  <main id="mainContainer" class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+  <div id="govde" class="relative flex-1 w-full">
+  <div id="yanSol" class="yan-reklam"></div>
+  <div id="yanSag" class="yan-reklam"></div>
+  <main id="mainContainer" class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
     <div class="p-6 rounded-2xl bg-white border border-slate-200 space-y-3 animate-pulse">
       <div class="h-5 w-64 bg-slate-100 rounded"></div>
       <div class="h-10 w-full bg-slate-100 rounded-xl"></div>
@@ -189,10 +207,7 @@
       <div class="h-56 rounded-2xl bg-white border border-slate-200 p-5 animate-pulse"></div>
     </div>
   </main>
-  <!-- AdSense (Kemal, 7 Ara 2026): yerinde sabit alanlar; sayfa her yeniden çizildiğinde reklam yenilenmesin diye mainContainer dışında -->
-  <div id="dipciReklamlar" class="max-w-6xl w-full mx-auto px-4 sm:px-6">
-    <div id="reklamAna" class="dipci-reklam" hidden><span>Reklam</span><ins class="dipci-ins" style="display:block" data-ad-client="ca-pub-6500093308715717" data-ad-slot="2171303429" data-ad-format="auto" data-full-width-responsive="true"></ins></div>
-    <div id="reklamUrun" class="dipci-reklam" hidden><span>Reklam</span><ins class="dipci-ins" style="display:block" data-ad-client="ca-pub-6500093308715717" data-ad-slot="7700117222" data-ad-format="auto" data-full-width-responsive="true"></ins></div>
+  <div id="altReklam" class="max-w-6xl w-full mx-auto px-4 sm:px-6"></div>
   </div>
 
   <!-- KURUMSAL ALT BİLGİ -->
@@ -1567,7 +1582,7 @@
             ${btn("pahali", "✗ Pahalı" + (f === "hepsi" ? " (" + (d.pahali || 0) + ")" : ""), "bg-rose-600 text-white border-rose-600")}
           </div>
           ${(d.koliler || []).length
-            ? `<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">${d.koliler.map(kart).join("")}</div>`
+            ? `<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">${kartlarArasiReklam(d.koliler.map(kart), "koli")}</div>`
             : `<div class="p-8 text-center text-sm text-slate-500 bg-white rounded-2xl border border-slate-200">Bu filtrede koli satışı yok.</div>`}
         </section>`;
     }
@@ -1888,7 +1903,7 @@
         </section>
       ` : "";
 
-      const cardsHtml = sortedItems.map(p => {
+      const cardsHtml = kartlarArasiReklam(sortedItems.map(p => {
         const isTech = isUnitlessCategory(p.category);
         const quotes = (p.top_quotes || []).slice(0, 3);
         const qtyInBasket = getBasketQty(p.product_key);
@@ -1984,7 +1999,7 @@
             </div>
           </article>
         `;
-      }).join("");
+      }), "liste");
 
       return `
         <!-- Kurumsal Arama ve Filtreleme Merkezi -->
@@ -2190,6 +2205,7 @@
             </div>
           </div>
         ` : `
+          ${reklamAlani("liste-ust", "ince")}
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             ${cardsHtml}
           </div>
@@ -2267,7 +2283,7 @@
       if (appState.productSubTab === "offers") {
         tabBodyHtml = `
           <div class="rounded-2xl bg-white border border-slate-200 divide-y divide-slate-100 overflow-hidden">
-            ${sortedOffers.map((o, idx) => {
+            ${marketlerArasiReklam(sortedOffers.map((o, idx) => {
               const b = getBrandStyle(o.platform, o.trusted);
               const isBest = idx === 0 && o.trusted;
               const diffTl = o.pack_price - basePackMin;
@@ -2314,7 +2330,7 @@
                   </div>
                 </div>
               `;
-            }).join("")}
+            }))}
           </div>
           ${(d.koli || []).length ? `
             <div class="rounded-2xl bg-white border border-amber-200 overflow-hidden">
@@ -2480,6 +2496,8 @@
             <span>Tüm Ürünlere Dön</span>
           </button>
         </div>
+
+        ${d.offers.length ? reklamAlani("urun-ust", "ince") : ""}
 
         <!-- Ürün Özet Kartı -->
         <div class="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200 space-y-4">
@@ -3407,7 +3425,7 @@
         </div>
       ` : `
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          ${drops.map((d, idx) => {
+          ${kartlarArasiReklam(drops.map((d, idx) => {
             const st = getBrandStyle(d.platform, true);
             const isTech = isUnitlessCategory(d.category);
             return `
@@ -3473,7 +3491,7 @@
                 </div>
               </article>
             `;
-          }).join("")}
+          }), "indirim")}
         </div>
       `;
 
@@ -5309,24 +5327,131 @@
 
     // ----------------- Ana Çizim Döngüsü -----------------
 
-    // Görünüme göre reklam alanı: ürün sayfasında ürün birimi, listelerde ana birim. Her birim yalnız ilk görünüşünde
-    // bir kez doldurulur (gizliyken doldurulursa genişlik 0 olur; tekrar doldurmak yenileme sayılır).
-    function dipciReklamGoster() {
-      const v = appState.view;
-      const hedef = v === "xray" ? "reklamUrun" : (["vitrin", "deals", "koli", "topluluk"].includes(v) ? "reklamAna" : "");
-      ["reklamAna", "reklamUrun"].forEach(id => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        el.hidden = id !== hedef;
-        if (id === hedef && !el.dataset.dolu) {
-          el.dataset.dolu = "1";
-          // adsbygoogle.push sayfadaki ilk boş "adsbygoogle" alanını doldurur: gizli alan önce dolmasın diye sınıf yalnız gösterilene verilir
-          const ins = el.querySelector("ins");
-          if (ins) ins.classList.add("adsbygoogle");
-          try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (_) {}
-        }
+    // ----------------- Reklam Alanları (AdSense) -----------------
+    // Sayfa sık sık yeniden çizilir (sepete ekleme, sıralama, arama). Aynı sayfada dolu reklam yerinde kalır, yenilenmez;
+    // başka ürüne, kategoriye ya da bölüme geçilince alanlar baştan açılır. Alan ekrana yaklaşınca doldurulur.
+    const REKLAM_BIRIMI = { liste: "2171303429", urun: "7700117222" };
+    const REKLAM_YAN_EN_COK = 5;
+    let reklamSayfasi = "";
+
+    // tur: "ince" | "genis" | "yan". Kimlik sayfa içinde tek olmalı.
+    function reklamAlani(kimlik, tur, ekSinif = "") {
+      const birim = appState.view === "xray" ? REKLAM_BIRIMI.urun : REKLAM_BIRIMI.liste;
+      const bicim = tur === "genis" ? ' data-ad-format="auto" data-full-width-responsive="false"' : "";
+      return `<div class="dipci-reklam reklam-${tur} ${ekSinif}" data-reklam="${kimlik}"><span>Reklam</span><ins data-ad-client="ca-pub-6500093308715717" data-ad-slot="${birim}"${bicim}></ins></div>`;
+    }
+
+    // Kart ızgarası: 6. karttan sonra, sonra her 12 kartta bir tam satır reklam (6; 1, 2 ve 3 sütunda da satır sonudur)
+    function kartlarArasiReklam(kartlar, ad) {
+      return kartlar.map((k, i) => k + ((i + 1) % 12 === 6 && i + 1 < kartlar.length ? reklamAlani(ad + "-" + (i + 1), "genis", "reklam-izgara") : "")).join("");
+    }
+
+    // Market satırları: 2. marketten sonra, sonra her 5 markette bir. Son marketin altındaki alan ayrı.
+    function marketlerArasiReklam(satirlar) {
+      return satirlar.map((k, i) => k + (i % 5 === 1 && i + 1 < satirlar.length ? reklamAlani("market-" + (i + 1), "ince", "reklam-satir") : "")).join("");
+    }
+
+    function reklamKimlikleri(el) {
+      if (el.nodeType !== 1) return [];
+      return (el.hasAttribute("data-reklam") ? [el] : [...el.querySelectorAll("[data-reklam]")]).map(x => x.dataset.reklam);
+    }
+
+    // eski'nin içini yeni'ninkiyle değiştirir; ikisinde de bulunan reklamlar DOM'dan hiç çıkmaz (çıkarsa reklam baştan yüklenir)
+    function reklamiKoruyarakDegistir(eski, yeni) {
+      const eslesen = new Map();
+      const canli = [...eski.children];
+      let sira = 0;
+      [...yeni.children].forEach(y => {
+        const kimlikler = reklamKimlikleri(y);
+        if (!kimlikler.length) return;
+        const i = canli.findIndex((e, n) => n >= sira && e.tagName === y.tagName
+          && e.hasAttribute("data-reklam") === y.hasAttribute("data-reklam")
+          && reklamKimlikleri(e).some(k => kimlikler.includes(k)));
+        if (i >= 0) { eslesen.set(y, canli[i]); sira = i + 1; }
+      });
+      const kalan = new Set(eslesen.values());
+      [...eski.childNodes].forEach(e => { if (!kalan.has(e)) e.remove(); });
+      let imlec = eski.firstChild;
+      [...yeni.childNodes].forEach(y => {
+        const e = eslesen.get(y);
+        if (!e) { eski.insertBefore(y, imlec); return; }
+        imlec = e.nextSibling;
+        if (e.hasAttribute("data-reklam")) return;
+        [...e.attributes].forEach(a => { if (!y.hasAttribute(a.name)) e.removeAttribute(a.name); });
+        [...y.attributes].forEach(a => e.setAttribute(a.name, a.value));
+        reklamiKoruyarakDegistir(e, y);
       });
     }
+
+    function sayfayiCiz(container, html) {
+      const v = appState.view;
+      const urun = v === "xray" && appState.productDetail && appState.productDetail.product;
+      const sayfa = [v, urun ? urun.product_key : "", v === "vitrin" ? appState.selectedCategory : ""].join("|");
+      if (sayfa !== reklamSayfasi) {
+        reklamSayfasi = sayfa;
+        container.innerHTML = html;
+        ["yanSol", "yanSag", "altReklam"].forEach(id => { document.getElementById(id).innerHTML = ""; });
+      } else {
+        const t = document.createElement("template");
+        t.innerHTML = html;
+        reklamiKoruyarakDegistir(container, t.content);
+      }
+    }
+
+    function reklamDoldur(alan) {
+      const ins = alan.querySelector("ins");
+      if (!ins || ins.classList.contains("adsbygoogle") || !ins.offsetWidth) return;
+      // push, sayfadaki ilk boş "adsbygoogle" alanını doldurur: sınıf yalnız sırası gelen alana verilir
+      ins.classList.add("adsbygoogle");
+      try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (_) {}
+    }
+
+    const reklamGozcusu = "IntersectionObserver" in window
+      ? new IntersectionObserver(l => l.forEach(g => {
+          if (g.isIntersecting) { reklamGozcusu.unobserve(g.target); reklamDoldur(g.target); }
+        }), { rootMargin: "400px 0px" })
+      : null;
+
+    function yanReklamlariAyarla() {
+      const alanlar = ["yanSol", "yanSag"].map(id => document.getElementById(id));
+      // Tek marketli ürün sayfası kısadır; yanlar da dolarsa reklam içerikten fazla olur (AdSense kuralı), o yüzden orada açılmaz
+      const kisaUrun = appState.view === "xray" && ((appState.productDetail || {}).offers || []).length < 2;
+      const acik = !kisaUrun && Boolean(document.querySelector("#altReklam [data-reklam]"));
+      alanlar.forEach(a => {
+        a.classList.toggle("acik", acik);
+        if (!acik) { a.innerHTML = ""; return; }
+        if (!a.offsetHeight) return;
+        const adet = Math.min(REKLAM_YAN_EN_COK, Math.floor(a.offsetHeight / 650));
+        while (a.children.length > adet) a.lastElementChild.remove();
+        while (a.children.length < adet) a.insertAdjacentHTML("beforeend", reklamAlani(a.id + "-" + (a.children.length + 1), "yan"));
+      });
+      reklamlariIzle();
+    }
+
+    function reklamlariIzle() {
+      document.querySelectorAll("[data-reklam]:not([data-izleniyor])").forEach(el => {
+        el.dataset.izleniyor = "1";
+        if (reklamGozcusu) reklamGozcusu.observe(el); else reklamDoldur(el);
+      });
+    }
+
+    // Reklam yalnız gerçek içerik olan sayfada açılır: yükleniyor ve "sonuç yok" ekranlarında açılmaz (AdSense kuralı)
+    function dipciReklamGoster() {
+      const v = appState.view;
+      const dolu = {
+        xray: () => appState.productDetail && (appState.productDetail.offers || []).length,
+        vitrin: () => (appState.products || []).length,
+        deals: () => (appState.dealsSubTab === "community" ? appState.deals : appState.liveDrops || []).length,
+        koli: () => appState.koli && (appState.koli.koliler || []).length,
+        topluluk: () => (appState.communityPosts || []).length + (appState.deals || []).length
+      }[v];
+      const alt = document.getElementById("altReklam");
+      if (!dolu || !dolu()) alt.innerHTML = "";
+      else if (!alt.firstElementChild) alt.innerHTML = reklamAlani("alt", "genis");
+      yanReklamlariAyarla();
+    }
+
+    if ("ResizeObserver" in window) new ResizeObserver(() => yanReklamlariAyarla()).observe(document.getElementById("govde"));
 
     function renderCurrentView() {
       updateBasketHeaderBadge();
@@ -5352,16 +5477,18 @@
       const selStart = (activeId && typeof activeEl.selectionStart === "number") ? activeEl.selectionStart : null;
       const selEnd = (activeId && typeof activeEl.selectionEnd === "number") ? activeEl.selectionEnd : null;
 
-      if (appState.view === "vitrin") container.innerHTML = renderVitrinView();
-      else if (appState.view === "basket") container.innerHTML = renderBasketView();
-      else if (appState.view === "custom_basket") container.innerHTML = renderCustomBasketView();
-      else if (appState.view === "sepetim") container.innerHTML = renderSepetimView();
-      else if (appState.view === "xray") container.innerHTML = renderXrayView();
-      else if (appState.view === "scanner") container.innerHTML = renderScannerView();
-      else if (appState.view === "deals") container.innerHTML = renderDealsView();
-      else if (appState.view === "topluluk") container.innerHTML = renderCommunityView();
-      else if (appState.view === "koli") container.innerHTML = renderKoliView();
-      else container.innerHTML = renderPartnersView();
+      let html;
+      if (appState.view === "vitrin") html = renderVitrinView();
+      else if (appState.view === "basket") html = renderBasketView();
+      else if (appState.view === "custom_basket") html = renderCustomBasketView();
+      else if (appState.view === "sepetim") html = renderSepetimView();
+      else if (appState.view === "xray") html = renderXrayView();
+      else if (appState.view === "scanner") html = renderScannerView();
+      else if (appState.view === "deals") html = renderDealsView();
+      else if (appState.view === "topluluk") html = renderCommunityView();
+      else if (appState.view === "koli") html = renderKoliView();
+      else html = renderPartnersView();
+      sayfayiCiz(container, html);
       syncAppInstallVisibility();
       dipciReklamGoster();
 
