@@ -45,7 +45,10 @@ from seo_engine import (
     kategori_listesi_html,
     key_to_slug,
     build_barcodes_sitemap_xml,
+    build_brands_sitemap_xml,
     build_categories_sitemap_xml,
+    marka_haritasi,
+    marka_listesi_html,
     build_corporate_identity_html,
     build_llms_txt,
     build_organization_and_website_schema,
@@ -579,6 +582,25 @@ def serve_category_seo_page(cat_slug: str, sayfa: int = 1):
             json_ld_objects=build_organization_and_website_schema(),
             ssr_html=_kategori_ssr(db_cat, sayfa),
             initial_product_key=first_prod["product_key"] if first_prod else None,
+            initial_view="vitrin",
+        ),
+        headers=NO_CACHE_HTML_HEADERS,
+    )
+
+
+@app.get("/marka/{slug}", response_class=HTMLResponse)
+def serve_brand_seo_page(slug: str, sayfa: int = 1):
+    m = marka_listesi_html(db, slug, sayfa)
+    if not m:
+        raise HTTPException(status_code=404, detail="Marka bulunamadı.")
+    return HTMLResponse(
+        render_seo_hydrated_spa(
+            _read_index_template(),
+            title=f"{m['ad']} Fiyatları ve En Ucuz {m['ad']} Ürünleri{f' - Sayfa {sayfa}' if sayfa > 1 else ''} | dipci.tr",
+            description=f"{m['n']} {m['ad']} ürününün güncel fiyatını mağazalar arasında karşılaştırın, en ucuz satıcıyı görün.",
+            canonical_url=f"{CANONICAL_ORIGIN}{m['yol']}",
+            json_ld_objects=build_organization_and_website_schema(),
+            ssr_html=m["html"],
             initial_view="vitrin",
         ),
         headers=NO_CACHE_HTML_HEADERS,
@@ -1122,6 +1144,11 @@ def serve_sitemap_barcodes():
 def serve_sitemap_barcodes_paged(page: int):
     p = max(1, page)
     return _sitemap_yanit(f"barcodes:{p}", lambda: build_barcodes_sitemap_xml(db, page=p))
+
+
+@app.get("/sitemap-brands.xml")
+def serve_sitemap_brands():
+    return _sitemap_yanit("brands", lambda: build_brands_sitemap_xml(db))
 
 
 @app.get("/sitemap-categories.xml")
@@ -2366,6 +2393,7 @@ def _baslangic_onbellek_isit() -> None:
     try:
         time.sleep(1.5)
         _genel_sayilar()
+        marka_haritasi(db)
         dummy_req = Request({"type": "http", "method": "GET", "path": "/api/products", "headers": [], "client": ("127.0.0.1", 0)})
         list_products(dummy_req, sort="ihtiyac", page=1, limit=48)
         list_products(dummy_req, sort="ihtiyac", page=1, limit=24)

@@ -47,3 +47,27 @@ def test_olmayan_adres_robota_404_ziyaretciye_gercek_adres(monkeypatch):
     assert al("/urun/olmayan-bir-urun").status_code == 404 and not cagri
     r = al("/urun/olmayan-bir-urun", TARAYICI)
     assert r.status_code == 302 and r.headers["location"] == "/urun/seo-urun"
+
+
+def test_marka_sayfasi(monkeypatch):
+    import seo_engine
+    simdi = datetime.now().isoformat()
+    for i, marka in enumerate(["IŞIK", "Işık", "Işık", "Işık", "Işık", "Tekil"]):
+        w.db.register_product(f"mrk{i}", marka, f"Ürün {i}", "ev_yasam_mutfak", "adet", 1.0)
+        for m in range(2):
+            w.db.conn.execute(
+                """INSERT INTO price_snapshots(product_key, platform, seller_name, title, url, captured_at, sale_price,
+                   effective_pack_price, effective_unit_price, net_amount) VALUES (?,?,?,?,?,?,?,?,?,1)""",
+                (f"mrk{i}", f"m{m}", f"M{m}", f"{marka} Ürün {i}", f"https://ornek.com/m/{i}/{m}", simdi, 100, 100, 100))
+    w.db.conn.commit()
+    w.db.rebuild_catalog_index()
+    monkeypatch.setitem(seo_engine._MARKA, "zaman", 0.0)
+    monkeypatch.setitem(seo_engine._MARKA, "harita", {})
+    r = al("/marka/isik")
+    assert r.status_code == 200 and "<h1>Işık Fiyatları</h1>" in r.text
+    assert r.text.count('href="/urun/mrk') == 5  # yazımı farklı aynı marka tek sayfada
+    assert 'rel="canonical" href="https://dipci.tr/marka/isik"' in r.text
+    assert al("/marka/tekil").status_code == 404 and al("/marka/isik?sayfa=9").status_code == 404
+    assert "https://dipci.tr/marka/isik" in al("/sitemap-brands.xml").text
+    assert "sitemap-brands.xml" in al("/sitemap.xml").text
+    assert 'href="/marka/isik"' in al("/urun/mrk1").text

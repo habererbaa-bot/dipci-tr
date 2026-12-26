@@ -5,6 +5,9 @@ Dinamik XML Sitemap Ailesi, Barkod SEO Sayfaları, IndexNow ve AI Arama (llms.tx
 
 import html
 import json
+import re
+import threading
+import time
 from datetime import datetime
 from typing import Dict, List, Optional
 
@@ -177,6 +180,77 @@ def kategori_baglantilari() -> str:
     ) + "</nav>"
 
 
+# ---- Marka sayfaları (/marka/arzum): "arzum fiyatları" gibi aramalara karşılık gelen, ürünleri birbirine bağlayan sayfalar.
+# Yalnız en az MARKA_EN_AZ ürünü birden çok mağazada bulunan markalar açılır; boş ya da zayıf sayfa üretilmez (26 Ara 2026).
+MARKA_EN_AZ = 5
+MARKA_HARITA_SURESI = 6 * 3600
+MARKA_DISI = {"genel", "diger", "markasiz", "no-brand", "bilinmeyen", "belirtilmemis", "marka-yok", "other"}
+_MARKA: Dict = {"zaman": 0.0, "harita": {}}
+_MARKA_KILIT = threading.Lock()
+
+
+def marka_slug(ad: str) -> str:
+    t = (ad or "").replace("İ", "i").replace("I", "i").lower()
+    t = t.translate(str.maketrans("ıçğöşüâîû", "icgosuaiu"))
+    return re.sub(r"[^a-z0-9]+", "-", t).strip("-")
+
+
+def _marka_haritasi_kur(db: PriceMemoryDB) -> None:
+    with _MARKA_KILIT:
+        if time.time() - _MARKA["zaman"] <= MARKA_HARITA_SURESI:
+            return  # sırada beklerken başkası hazırladı
+        harita: Dict[str, Dict] = {}
+        for r in db.conn.execute(
+                "SELECT brand, COUNT(*) AS n FROM product_catalog_index WHERE offer_count >= 2 GROUP BY brand").fetchall():
+            slug = marka_slug(r["brand"])
+            if len(slug) < 2 or slug in MARKA_DISI:
+                continue
+            m = harita.setdefault(slug, {"ad": r["brand"], "adlar": [], "n": 0, "enk": 0})
+            m["adlar"].append(r["brand"])
+            m["n"] += r["n"]
+            if r["n"] > m["enk"]:
+                m["ad"], m["enk"] = r["brand"], r["n"]
+        _MARKA.update(zaman=time.time(), harita={k: v for k, v in harita.items() if v["n"] >= MARKA_EN_AZ})
+
+
+def marka_haritasi(db: PriceMemoryDB, bekle: bool = False) -> Dict[str, Dict]:
+    """Eskiyince arka planda yenilenir. bekle=True ilk hesabı bekler (yoksa var olan marka sayfası açılışta 404 verirdi)."""
+    if time.time() - _MARKA["zaman"] > MARKA_HARITA_SURESI:
+        if bekle and not _MARKA["harita"]:
+            _marka_haritasi_kur(db)
+        elif not _MARKA_KILIT.locked():
+            threading.Thread(target=_marka_haritasi_kur, args=(db,), daemon=True).start()
+    return _MARKA["harita"]
+
+
+def marka_listesi_html(db: PriceMemoryDB, slug: str, sayfa: int) -> Optional[Dict]:
+    m = marka_haritasi(db, bekle=True).get(slug)
+    if not m:
+        return None
+    son = max(1, min(KATEGORI_EN_COK_SAYFA, (m["n"] + KATEGORI_SAYFA_BOYU - 1) // KATEGORI_SAYFA_BOYU))
+    if not 1 <= sayfa <= son:
+        return None
+    yer = ",".join("?" * len(m["adlar"]))
+    rows = db.conn.execute(
+        "SELECT product_key, brand, family_name, best_pack_price, offer_count FROM product_catalog_index "
+        f"WHERE brand COLLATE NOCASE IN ({yer}) AND offer_count >= 2 ORDER BY offer_count DESC, savings_pct DESC, product_key LIMIT ? OFFSET ?",
+        (*m["adlar"], KATEGORI_SAYFA_BOYU, (sayfa - 1) * KATEGORI_SAYFA_BOYU)).fetchall()
+    def url(n): return f"/marka/{slug}" + (f"?sayfa={n}" if n > 1 else "")
+    sayfalar = sorted({1, 2, sayfa - 1, sayfa, sayfa + 1, son} & set(range(1, son + 1)))
+    gezinme = "".join(f'<a href="{url(n)}"' + (' aria-current="page"' if n == sayfa else "") + f">{n}</a>" for n in sayfalar)
+    ad = html.escape(m["ad"])
+    return {"ad": m["ad"], "n": m["n"], "yol": url(sayfa), "html": (
+        f'{SSR_CSS}<section class="dpc-ssr" aria-label="{ad} ürünleri"><h1>{ad} Fiyatları</h1>'
+        f'<p>{m["n"]} {ad} ürününün fiyatı mağazalar arasında karşılaştırıldı.</p><ul>{"".join(_urun_li(r) for r in rows)}</ul>'
+        f'<nav aria-label="Sayfalar">{gezinme}</nav>{kategori_baglantilari()}</section>')}
+
+
+def build_brands_sitemap_xml(db: PriceMemoryDB) -> str:
+    today = datetime.now().strftime("%Y-%m-%d")
+    return _wrap_urlset([{"loc": f"{CANONICAL_ORIGIN}/marka/{s}", "lastmod": today, "changefreq": "daily", "priority": "0.85"}
+                         for s in sorted(marka_haritasi(db, bekle=True))])
+
+
 def benzer_urunler_html(db: PriceMemoryDB, category: str, brand: str, haric: str, adet: int = 24) -> str:
     """Ürün sayfasının altına: aynı markadan ve aynı kategoriden karşılaştırmalı ürünler."""
     try:
@@ -195,6 +269,9 @@ def benzer_urunler_html(db: PriceMemoryDB, category: str, brand: str, haric: str
     cat = CATEGORY_META.get(category)
     kat_link = (f'<p style="font-size:13px;margin:8px 0 0"><a href="/kategori/{cat["slug"]}">'
                 f'{html.escape(cat["title"].split(" En Ucuz")[0])} kategorisindeki tüm ürünler →</a></p>') if cat else ""
+    m_slug = marka_slug(brand)
+    if m_slug in marka_haritasi(db):
+        kat_link += f'<p style="font-size:13px;margin:8px 0 0"><a href="/marka/{m_slug}">Tüm {html.escape(brand)} fiyatları →</a></p>'
     if not rows:
         return ""
     return (f'{SSR_CSS}<section class="dpc-ssr" aria-label="Benzer ürünler"><h2>Benzer ürünlerin fiyat karşılaştırması</h2>'
@@ -556,6 +633,7 @@ def build_sitemap_index_xml(db: Optional[PriceMemoryDB] = None) -> str:
     locs = [
         f"{CANONICAL_ORIGIN}/sitemap-pages.xml",
         f"{CANONICAL_ORIGIN}/sitemap-categories.xml",
+        f"{CANONICAL_ORIGIN}/sitemap-brands.xml",
     ]
     prod_pages = 1
     bc_pages = 1
