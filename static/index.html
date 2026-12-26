@@ -5720,7 +5720,9 @@
       // Her girene: her oturumda bir kez, sayfa açıldıktan 4 sn sonra
       var gosterildi = false;
       try { gosterildi = sessionStorage.getItem("dipciAppUyari") === "1"; } catch (e) {}
-      if (!gosterildi) {
+      // Arama motorundan gelinen ilk sayfada açılmaz: Google, içeriği örten uygulama penceresini mobil sıralamada olumsuz sayar
+      var aramadan = /^https?:\/\/([^\/]+\.)?(google|bing|yandex|duckduckgo)\./i.test(document.referrer || "");
+      if (!gosterildi && !aramadan) {
         setTimeout(function () {
           try { sessionStorage.setItem("dipciAppUyari", "1"); } catch (e) {}
           dipciAppGoster("giris");
