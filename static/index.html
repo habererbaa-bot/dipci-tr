@@ -5512,6 +5512,9 @@
         if (boot.initialView) {
           appState.view = boot.initialView;
         }
+        if (boot.initialBrand) {
+          appState.filterBrand = boot.initialBrand; // /marka/ sayfası: yalnız o markanın ürünleri
+        }
 
         const urlParams = new URLSearchParams(window.location.search || "");
         if (urlParams.get("q")) {

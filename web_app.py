@@ -602,6 +602,7 @@ def serve_brand_seo_page(slug: str, sayfa: int = 1):
             json_ld_objects=build_organization_and_website_schema(),
             ssr_html=m["html"],
             initial_view="vitrin",
+            initial_brand=m["ad"],
         ),
         headers=NO_CACHE_HTML_HEADERS,
     )

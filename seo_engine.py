@@ -496,6 +496,7 @@ def render_seo_hydrated_spa(
     price_amount: Optional[str] = None,
     image_url: Optional[str] = None,
     indexable: bool = True,
+    initial_brand: Optional[str] = None,
 ) -> str:
     """
     Tek sayfa uygulamasını (SPA) Googlebot için tam SSR meta etiketleri, Canonical URL,
@@ -557,6 +558,8 @@ def render_seo_hydrated_spa(
         "initialView": initial_view,
         "canonicalOrigin": CANONICAL_ORIGIN,
     }
+    if initial_brand:
+        boot_cfg["initialBrand"] = initial_brand
     boot_script = f"<script>window.__DIPCI_BOOT__ = {_betik_json(boot_cfg)};</script>"
 
     enriched = raw_index_html.replace(

@@ -67,6 +67,7 @@ def test_marka_sayfasi(monkeypatch):
     assert r.status_code == 200 and "<h1>Işık Fiyatları</h1>" in r.text
     assert r.text.count('href="/urun/mrk') == 5  # yazımı farklı aynı marka tek sayfada
     assert 'rel="canonical" href="https://dipci.tr/marka/isik"' in r.text
+    assert '"initialBrand": "Işık"' in r.text
     assert al("/marka/tekil").status_code == 404 and al("/marka/isik?sayfa=9").status_code == 404
     assert "https://dipci.tr/marka/isik" in al("/sitemap-brands.xml").text
     assert "sitemap-brands.xml" in al("/sitemap.xml").text
