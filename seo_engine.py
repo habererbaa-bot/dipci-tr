@@ -277,6 +277,8 @@ def build_product_seo_bundle(
         page_title = (
             f"{full_name} En Ucuz Fiyatları ({low_pack:,.2f} TL • {len(active_quotes)} Mağaza) | dipci.tr"
         )
+    if not active_quotes:
+        page_title = f"{full_name} Fiyatı | dipci.tr"
 
     top_sellers_preview = ", ".join(dict.fromkeys(q.seller_name for q in active_quotes[:4]))
     meta_desc = (
@@ -284,7 +286,8 @@ def build_product_seo_bundle(
         f"en düşükten en yükseğe sıralandı. Birim maliyet: {low_unit:.2f} TL/{prod['base_unit']}."
     )
 
-    posts = social.list_product_posts(product_key)
+    if not active_quotes:
+        meta_desc = f"{full_name} için şu an güncel mağaza fiyatı yok."
 
     # Schema.org Product + AggregateOffer (En düşükten en yükseğe tüm satıcılar)
     offer_items = [
@@ -303,7 +306,7 @@ def build_product_seo_bundle(
     prod_img = (
         prod["image_url"]
         if ("image_url" in prod.keys() and prod["image_url"])
-        else f"{CANONICAL_ORIGIN}/static/brand/og-cover.svg"
+        else f"{CANONICAL_ORIGIN}/static/brand/icon-512.png"
     )
     product_ld: Dict = {
         "@context": "https://schema.org",
@@ -329,24 +332,9 @@ def build_product_seo_bundle(
     if prod["official_model_code"]:
         product_ld["mpn"] = prod["official_model_code"]
 
-    if posts:
-        product_ld["aggregateRating"] = {
-            "@type": "AggregateRating",
-            "ratingValue": "4.8",
-            "reviewCount": str(len(posts)),
-            "bestRating": "5",
-            "worstRating": "1",
-        }
-        product_ld["review"] = [
-            {
-                "@type": "Review",
-                "author": {"@type": "Person", "name": p["author_name"]},
-                "datePublished": p["created_at"][:10],
-                "reviewBody": p["content"],
-                "reviewRating": {"@type": "Rating", "ratingValue": "5", "bestRating": "5"},
-            }
-            for p in posts[:5]
-        ]
+    # Puan/yorum işaretlemesi yok: üyeler yıldız vermiyor. Sabit 4,8 puan yazmak Google'ın sahte yorum kuralına aykırı (26 Ara 2026)
+    if not active_quotes:
+        product_ld.pop("offers")
 
     breadcrumb_ld = {
         "@context": "https://schema.org",
@@ -396,7 +384,7 @@ def build_product_seo_bundle(
         for q in active_quotes
     )
     ssr_semantic_block = f"""
-    <section id="ssr-seo-snapshot" class="sr-only" aria-label="Google İndeksleme Özeti">
+    {SSR_CSS}<section id="ssr-seo-snapshot" class="dpc-ssr" aria-label="Fiyat özeti">
       <h1>{html.escape(full_name)} En Ucuz Fiyat ve Birim Maliyet Analizi</h1>
       <p>{html.escape(meta_desc)}</p>
       {f'<p>Resmi Barkod (EAN-13): {html.escape(primary_gtin)}</p>' if primary_gtin else ''}
@@ -411,8 +399,10 @@ def build_product_seo_bundle(
         "description": meta_desc,
         "canonical": canonical_url,
         "og_type": "product",
-        "price_amount": f"{low_pack:.2f}",
-        "json_ld_list": build_organization_and_website_schema() + [product_ld, breadcrumb_ld, faq_ld],
+        "price_amount": f"{low_pack:.2f}" if active_quotes else None,
+        "image": prod["image_url"] if ("image_url" in prod.keys() and prod["image_url"]) else None,
+        "indexable": bool(active_quotes),
+        "json_ld_list": build_organization_and_website_schema() + [product_ld, breadcrumb_ld] + ([faq_ld] if active_quotes else []),
         "ssr_html": ssr_semantic_block,
     }
 
@@ -427,6 +417,8 @@ def render_seo_hydrated_spa(
     initial_product_key: Optional[str] = None,
     initial_view: str = "xray",
     price_amount: Optional[str] = None,
+    image_url: Optional[str] = None,
+    indexable: bool = True,
 ) -> str:
     """
     Tek sayfa uygulamasını (SPA) Googlebot için tam SSR meta etiketleri, Canonical URL,
@@ -435,6 +427,10 @@ def render_seo_hydrated_spa(
     esc_title = html.escape(title)
     esc_desc = html.escape(description)
     esc_canon = html.escape(canonical_url)
+
+    # Sosyal önizlemeler SVG göstermez: ürün görseli, yoksa PNG logo
+    esc_img = html.escape(image_url or f"{CANONICAL_ORIGIN}/static/brand/icon-512.png")
+    robots = "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" if indexable else "noindex, follow"
 
     ld_scripts = "\n  ".join(
         f'<script type="application/ld+json">{_betik_json(obj)}</script>'
@@ -450,7 +446,7 @@ def render_seo_hydrated_spa(
 
     seo_head = f"""<title>{esc_title}</title>
   <meta name="description" content="{esc_desc}" />
-  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <meta name="robots" content="{robots}" />
   <link rel="canonical" href="{esc_canon}" />
   <link rel="alternate" hreflang="tr-TR" href="{esc_canon}" />
   <link rel="icon" type="image/svg+xml" href="/static/brand/favicon.svg?v=3" />
@@ -468,13 +464,13 @@ def render_seo_hydrated_spa(
   <meta property="og:title" content="{esc_title}" />
   <meta property="og:description" content="{esc_desc}" />
   <meta property="og:url" content="{esc_canon}" />
-  <meta property="og:image" content="{CANONICAL_ORIGIN}/static/brand/og-cover.svg" />{product_meta}
+  <meta property="og:image" content="{esc_img}" />{product_meta}
 
   <!-- X / Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="{esc_title}" />
   <meta name="twitter:description" content="{esc_desc}" />
-  <meta name="twitter:image" content="{CANONICAL_ORIGIN}/static/brand/og-cover.svg" />
+  <meta name="twitter:image" content="{esc_img}" />
 
   <!-- Google Rich Snippets (Schema.org JSON-LD) -->
   {ld_scripts}"""

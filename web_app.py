@@ -427,11 +427,11 @@ def serve_spa_index(q: str = ""):
     title = (
         f"'{q}' En Ucuz Birim Fiyatları & Karşılaştırma | dipci.tr"
         if q.strip()
-        else "dipci.tr — Gerçek Dip Fiyat Radarı, Reyon Kamerası & Doğrulanmış Alışveriş Ağı"
+        else "dipci.tr — Fiyat Karşılaştırma: En Ucuz Market ve Online Mağaza Fiyatları"
     )
     desc = (
-        "Türkiye'nin 90 günlük fiyat hafızası, birim maliyet (TL/kg, TL/yıkama) normalizasyonu, "
-        "sahte indirim ve gizli gramaj küçültme (shrinkflation) radarı, reyon barkod kamerası ve doğrulanmış tüketici ağı."
+        "Market, elektronik, ev, kozmetik ve giyim ürünlerinin fiyatlarını mağazalar arasında karşılaştırın; "
+        "en ucuz mağazayı, birim fiyatı ve 90 günlük fiyat geçmişini görün."
     )
     canon = f"{CANONICAL_ORIGIN}/"
     return HTMLResponse(
@@ -494,10 +494,14 @@ def serve_product_seo_page(slug: str, request: Request):
             return RedirectResponse(f"/urun/{key_to_slug(yeni)}", status_code=301)
     if not bundle:
         human_query = slug.replace("-", " ").replace("_", " ").strip()
-        if 3 <= len(human_query) <= 120 and _discovery_allowed(request):
+        # Arama robotu olmayan adreste 404 alır; canlı tarama yalnız ziyaretçi içindir (26 Ara 2026)
+        import ziyaret
+        robot = ziyaret.BOT.search(request.headers.get("user-agent", "") or "bot")
+        if not robot and 3 <= len(human_query) <= 120 and _discovery_allowed(request):
             discovered_key = auto_catalog.discover_and_persist_query(query=human_query)
+            if discovered_key and discovered_key != product_key:
+                return RedirectResponse(f"/urun/{key_to_slug(discovered_key)}", status_code=302)
             if discovered_key:
-                product_key = discovered_key
                 bundle = build_product_seo_bundle(db, audit_engine, social_service, product_key)
     if not bundle:
         raise HTTPException(status_code=404, detail="Ürün sayfası bulunamadı.")
@@ -512,6 +516,8 @@ def serve_product_seo_page(slug: str, request: Request):
             initial_product_key=product_key,
             initial_view="xray",
             price_amount=bundle["price_amount"],
+            image_url=bundle["image"],
+            indexable=bundle["indexable"],
         ),
         headers=NO_CACHE_HTML_HEADERS,
     )
@@ -547,6 +553,8 @@ def serve_barcode_seo_page(gtin: str, request: Request):
             initial_product_key=target_key,
             initial_view="xray",
             price_amount=bundle["price_amount"],
+            image_url=bundle["image"],
+            indexable=bundle["indexable"],
         ),
         headers=NO_CACHE_HTML_HEADERS,
     )
