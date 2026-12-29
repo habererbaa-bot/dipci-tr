@@ -72,3 +72,10 @@ def test_marka_sayfasi(monkeypatch):
     assert "https://dipci.tr/marka/isik" in al("/sitemap-brands.xml").text
     assert "sitemap-brands.xml" in al("/sitemap.xml").text
     assert 'href="/marka/isik"' in al("/urun/mrk1").text
+
+
+def test_basinca_baglantilari_nofollow():
+    import re
+    for yol in ("/", "/kurumsal", "/urun/seo-urun"):
+        baglar = re.findall(r'<a [^>]*href="https://basinca\.com[^>]*>', al(yol).text)
+        assert baglar and all("nofollow" in b for b in baglar), yol

@@ -805,7 +805,7 @@ def build_corporate_identity_html() -> str:
       <span class="text-xs font-medium text-slate-500 uppercase tracking-wide">Kurumsal Bilgiler</span>
       <h1 class="text-xl font-semibold tracking-tight text-slate-900">dipci.tr — Bağımsız Birim Fiyat ve Market Karşılaştırma Platformu</h1>
       <p class="text-sm text-slate-600 leading-relaxed">
-        <strong>dipci.tr</strong>, tüketicilerin zincir market ve online mağaza fiyatlarını gerçek birim maliyet (kilogram, litre, yıkama, adet) bazında karşılaştırabilmesi için geliştirilmiş bağımsız bir veri platformudur. İlgili yayınımız <a href="https://basinca.com" class="text-slate-900 font-medium underline">basinca.com</a> ile entegre çalışır.
+        <strong>dipci.tr</strong>, tüketicilerin zincir market ve online mağaza fiyatlarını gerçek birim maliyet (kilogram, litre, yıkama, adet) bazında karşılaştırabilmesi için geliştirilmiş bağımsız bir veri platformudur. İlgili yayınımız <a href="https://basinca.com" rel="nofollow" class="text-slate-900 font-medium underline">basinca.com</a> ile entegre çalışır.
       </p>
     </section>
 
